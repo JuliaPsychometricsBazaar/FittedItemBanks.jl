@@ -16,6 +16,7 @@ end
 
 @testset "CDF predictors" begin
     include("./predictors.jl")
+    include("./nonlinear_predictors.jl")
 end
 
 @testset "basic" begin

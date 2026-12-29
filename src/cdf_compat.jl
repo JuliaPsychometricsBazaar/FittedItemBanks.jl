@@ -20,11 +20,13 @@ SlopeInterceptMirtItemBank(bank::CdfMirtItemBank) =
 
 Base.eltype(bank::TransferItemBank) = typeof(bank.predictor.difficulties)
 
+const CdfBankWithParameterAccess = Union{LinearCdfItemBank, MonopolyItemBank, BSplineItemBank}
+
 # Existing callers can still access the original arrays directly on the bank.
-function Base.getproperty(bank::LinearCdfItemBank, name::Symbol)
+function Base.getproperty(bank::CdfBankWithParameterAccess, name::Symbol)
     name === :distribution || name === :predictor ? getfield(bank, name) :
         getproperty(getfield(bank, :predictor), name)
 end
 
-Base.propertynames(bank::LinearCdfItemBank, private::Bool = false) =
+Base.propertynames(bank::CdfBankWithParameterAccess, private::Bool = false) =
     (:distribution, :predictor, propertynames(bank.predictor, private)...)

@@ -1,67 +1,3 @@
-"""
-$(TYPEDEF)
-```julia
-DomainType(::BSplineItemBank) = OneDimContinuousDomain()
-ResponseType(::BSplineItemBank) = BooleanResponse()
-```
-
-This item bank implements the a bank with B-spline based item-responses with
-dichotomous responses.
-
-### References:
-
- * [*Maximum Marginal Likelihood Estimation of a
-     Monotonic Polynomial Generalized Partial Credit Model*
-    Winsberg, S., Thissen, D. and Wainer, H. (1984)
-    ETS Research Report Series.
-   ](https://doi.org/10.1002/j.2330-8516.1984.tb00080.x)
-"""
-struct BSplineItemBank <: AbstractItemBank
-    bases::Vector{BSplineBasis{Vector{Float64}}}
-    params::VectorOfVectorsFloat64
-end
-
-DomainType(::BSplineItemBank) = OneDimContinuousDomain()
-ResponseType(::BSplineItemBank) = BooleanResponse()
-domdims(::BSplineItemBank) = 0
-
-function Base.length(item_bank::BSplineItemBank)
-    length(item_bank.bases)
-end
-
-function resp_logdensity(ir::ItemResponse{<:BSplineItemBank}, θ)
-    # TODO: This extrapolation does not seem to keep monotonicity :-(
-    # Solvable?
-    bspline_vals = bsplines_cubic_extrap(ir.item_bank.bases[ir.index], θ)
-    item_params = ir.item_bank.params[ir.index]
-    dot(bspline_vals, item_params)
-end
-
-function resp_vec(ir::ItemResponse{<:BSplineItemBank}, θ)
-    resp1 = resp(ir, θ)
-    SVector(1.0 - resp1, resp1)
-end
-
-function item_response_category_uncertain(ir::ItemResponse{<:BSplineItemBank}, outcome;
-        mass = default_mass)
-    # TODO: Default to this for now; should take into account the left/right mass
-    knts = knots(ir.item_bank.bases[ir.index])
-    if outcome
-        return knts[end]..Inf
-    else
-        return -Inf..knts[1]
-    end
-end
-
-function resp(ir::ItemResponse{<:BSplineItemBank}, outcome::Bool, θ)
-    r = resp(ir, θ)
-    if outcome
-        r
-    else
-        1.0 - r
-    end
-end
-
 function bsplines_unchecked(basis::BSplineBasis, leftknot, x,
         drv = NoDerivative(); derivspace = nothing)
     dest = bsplines_destarray(basis, x, drv, derivspace)
@@ -80,20 +16,69 @@ function bsplines_cubic_extrap(basis, x)
     return bsplines_unchecked(basis, leftknot, x)
 end
 
-function resp(ir::ItemResponse{<:BSplineItemBank}, θ)
-    return 1.0 / (1.0 + exp(-resp_logdensity(ir, θ)))
+"""
+    BSplinePredictor(bases, params)
+
+Evaluate one B-spline per item, with `params[i]` containing a coefficient
+for every basis function in `bases[i]`. Outside the knots the first or last
+polynomial piece continues. The ability range uses the outer knots, since
+a spline need not be monotone.
+"""
+struct BSplinePredictor{B <: AbstractVector, P <: AbstractVector}
+    bases::B
+    params::P
+
+    function BSplinePredictor(bases::B, params::P) where {
+            B <: AbstractVector, P <: AbstractVector}
+        length(bases) == length(params) ||
+            throw(DimensionMismatch("expected one coefficient vector per spline basis"))
+        for i in eachindex(bases, params)
+            length(bases[i]) == length(params[i]) ||
+                throw(DimensionMismatch("expected one coefficient per basis function for item $i"))
+        end
+        new{B, P}(bases, params)
+    end
 end
 
-function log_resp(ir::ItemResponse{<:BSplineItemBank}, outcome::Bool, θ)
-    m = resp_logdensity(ir, θ)
-    return outcome ? loglogistic(m) : loglogistic(-m)
+Base.length(p::BSplinePredictor) = length(p.bases)
+DomainType(::BSplinePredictor) = OneDimContinuousDomain()
+domdims(::BSplinePredictor) = 0
+
+item_params(p::BSplinePredictor, i) = (; basis = p.bases[i], params = p.params[i])
+
+function _prepare_predictor(p::BSplinePredictor, i)
+    basis, params = p.bases[i], p.params[i]
+    θ -> begin
+        # BSplines returns only the active basis functions, with their original indices.
+        values = bsplines_cubic_extrap(basis, θ)
+        sum(j -> values[j] * params[j], eachindex(values))
+    end
 end
 
-log_resp(ir::ItemResponse{<:BSplineItemBank}, θ) = log_resp(ir, true, θ)
+(p::BSplinePredictor)(i, θ) = _prepare_predictor(p, i)(θ)
 
-function log_resp_vec(ir::ItemResponse{<:BSplineItemBank}, θ)
-    m = resp_logdensity(ir, θ)
-    return SVector(loglogistic(-m), loglogistic(m))
+function _score_boundary(p::BSplinePredictor, i, outcome, z)
+    k = knots(p.bases[i])
+    outcome ? last(k) : first(k)
 end
 
-num_response_categories(ir::ItemResponse{<:BSplineItemBank}) = 2
+function subset(p::BSplinePredictor, idxs)
+    BSplinePredictor(p.bases[idxs], copy.(p.params[idxs]))
+end
+
+@views function subset_view(p::BSplinePredictor, idxs)
+    BSplinePredictor(p.bases[idxs], p.params[idxs])
+end
+
+function convert_parameter_type(T::Type, p::BSplinePredictor)
+    bases = [BSplineBasis(order(b), T.(breakpoints(b))) for b in p.bases]
+    BSplinePredictor(bases, [T.(v) for v in p.params])
+end
+
+"""
+    BSplineItemBank(bases, params)
+
+Logistic [`CdfItemBank`](@ref) with a [`BSplinePredictor`](@ref).
+"""
+const BSplineItemBank = CdfItemBank{<:Logistic, <:BSplinePredictor}
+BSplineItemBank(bases, params) = CdfItemBank(std_logistic, BSplinePredictor(bases, params))

@@ -14,8 +14,8 @@ export CdfMirtItemBank, SlopeInterceptMirtItemBank
 export ItemBank2PL, ItemBank3PL, ItemBank4PL
 export ItemBankMirt2PL, ItemBankMirt3PL, ItemBankMirt4PL
 export NominalItemBank, GPCMItemBank
-export MonopolyItemBank
-export BSplineItemBank
+export MonotonicPolynomial, MonopolyItemBank
+export BSplinePredictor, BSplineItemBank
 
 export Smoother, KernelSmoother, NearestNeighborSmoother
 export PointsItemBank
@@ -496,9 +496,9 @@ include("./adapter.jl")
 include("./logitembank.jl")
 include("./predictors.jl")
 include("./cdf_items.jl")
-include("./cdf_compat.jl")
 include("./monopoly.jl")
 include("./bspline.jl")
+include("./cdf_compat.jl")
 include("./sampled_items.jl")
 include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")

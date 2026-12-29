@@ -53,6 +53,28 @@ array as `bank.predictor.difficulties`.
 | `DifficultyDiscrimination` | `TransferItemBank` | `CdfMirtItemBank` |
 | `SlopeIntercept` | `SlopeInterceptTransferItemBank` | `SlopeInterceptMirtItemBank` |
 
+### Nonlinear scores
+
+[`MonotonicPolynomial`](@ref) and [`BSplinePredictor`](@ref) compute scores
+before the CDF is applied. The original [`MonopolyItemBank`](@ref) and
+[`BSplineItemBank`](@ref) constructors use the standard logistic CDF.
+
+```@example predictors
+using FittedItemBanks: BSplineBasis
+
+# The polynomial score is -0.5 + θ + 0.5θ³.
+poly = MonotonicPolynomial([-0.5], [[1.0, 0.0, 0.5]])
+spline = BSplinePredictor([BSplineBasis(4, [-2.0, 0.0, 2.0])],
+    [[-2.0, -0.5, 0.5, 0.75, 2.0]])
+probit_poly = CdfItemBank(Normal(), poly)
+probit_spline = CdfItemBank(Normal(), spline)
+(resp(ItemResponse(probit_poly, 1), 0.5), resp(ItemResponse(probit_spline, 1), 0.5))
+```
+
+For an increasing polynomial, `item_bank_domain` inverts the score at the
+chosen distribution's quantiles. For a spline, it uses the first and last
+knots. Evaluation beyond those knots continues the boundary polynomial pieces.
+
 ### Defining a new predictor
 
 A predictor can also compute a nonlinear score. Define how to evaluate
@@ -82,7 +104,7 @@ predictors' range calculations do not apply automatically to a custom predictor.
 
 ```@autodocs
 Modules = [FittedItemBanks]
-Pages   = ["cdf_items.jl", "predictors.jl"]
+Pages   = ["cdf_items.jl", "predictors.jl", "monopoly.jl", "bspline.jl"]
 ```
 
 ## Other composable item banks
@@ -92,5 +114,5 @@ combining different blocks to build a variety of model parameterisations.
 
 ```@autodocs
 Modules = [FittedItemBanks]
-Pages   = ["guess_slip_items.jl", "nominal_items.jl", "monopoly.jl", "bspline.jl"]
+Pages   = ["guess_slip_items.jl", "nominal_items.jl"]
 ```

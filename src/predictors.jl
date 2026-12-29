@@ -112,8 +112,11 @@ subset_view(p::LinearPredictor, idxs) = _map_parameters(a -> selectdim(a, ndims(
 convert_parameter_type(T::Type, p::LinearPredictor) =
     _map_parameters(a -> convert(AbstractArray{T}, a), p)
 
+# Convert the distribution quantile to a boundary in the predictor's input.
+_score_boundary(p, i, outcome, z) = _inverse_score(p, i, z)
+
 function _score_interval(::OneDimContinuousDomain, p, i, outcome, z)
-    t = _inverse_score(p, i, z)
+    t = _score_boundary(p, i, outcome, z)
     outcome ? (t..Inf) : (-Inf..t)
 end
 

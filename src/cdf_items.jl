@@ -45,7 +45,8 @@ end
 
 Boolean item bank with success probability `cdf(distribution, predictor(i, θ))`
 for item `i` and ability `θ`. The predictor determines the ability domain.
-See [`DifficultyDiscrimination`](@ref) and [`SlopeIntercept`](@ref).
+See [`DifficultyDiscrimination`](@ref), [`SlopeIntercept`](@ref),
+[`MonotonicPolynomial`](@ref) and [`BSplinePredictor`](@ref).
 
 ```julia
 using FittedItemBanks, Distributions
@@ -132,7 +133,7 @@ function log_resp_vec(ir::ItemResponse{<:CdfItemBank})
     θ -> _logcdf_response_pair(distribution, predict(θ))
 end
 
-function item_response_category_uncertain(ir::ItemResponse{<:LinearCdfItemBank}, outcome;
+function item_response_category_uncertain(ir::ItemResponse{<:CdfItemBank}, outcome;
         mass = default_mass, kwargs...)
     z = quantile(ir.item_bank.distribution, outcome ? 1 - mass : mass)
     _score_interval(DomainType(ir.item_bank), ir.item_bank.predictor, ir.index, outcome, z;
