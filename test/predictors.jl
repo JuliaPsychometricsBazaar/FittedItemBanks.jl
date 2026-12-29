@@ -34,7 +34,7 @@ using FittedItemBanks: subset, subset_view, convert_parameter_type, item_domain
                 @test resp_vec(ir, θ) ≈ [ccdf(dist, z), cdf(dist, z)]
                 @test log_resp_vec(ir)(θ) ≈ [logccdf(dist, z), logcdf(dist, z)]
                 @test log_resp_vec(ir, θ) ≈ log_resp_vec(ir)(θ)
-                @test resp(ItemResponse(GuessItemBank([0.1, 0.2], model), 2), θ) ≈
+                @test resp(ItemResponse(GuessAndSlipItemBank(model; guesses = [0.1, 0.2]), 2), θ) ≈
                       0.2 + 0.8 * cdf(dist, z)
                 single = convert_parameter_type(Float32, model)
                 @test eltype(resp_vec(ItemResponse(single, 2), Float32.(θ))) === Float32
@@ -121,7 +121,7 @@ end
         @test startswith(description, "Two parameter")
         @test occursin("slope-intercept", description)
     end
-    @test spec_description_short(GuessItemBank([0.2], alternate)) == "3PL MIRT 2D"
+    @test spec_description_short(GuessAndSlipItemBank(alternate; guesses = [0.2])) == "3PL MIRT 2D"
     for model in (bank, alternate)
         ir = ItemResponse(model, 1)
         lo, hi = item_domain(ir; reference_point = [0.0, 0.0], mass = 0.1)

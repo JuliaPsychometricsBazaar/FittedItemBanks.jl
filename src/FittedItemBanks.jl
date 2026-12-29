@@ -7,7 +7,6 @@ module FittedItemBanks
 
 export AbstractItemBank
 export GuessAndSlipItemBank
-export GuessItemBank, SlipItemBank, FixedGuessItemBank, FixedSlipItemBank
 export ResponseItemBank, BinaryCdf, CumulativeCdf, Softmax
 export Thresholds, CumulativeScores, NominalPredictor
 export ScoreType, ScalarScore, VectorScore

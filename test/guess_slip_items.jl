@@ -1,6 +1,71 @@
 using Distributions: Logistic
 using FittedItemBanks
 using FittedItemBanks: convert_parameter_type, item_params, params_per_item
+using FittedItemBanks: guess_slip_indicators, subset, subset_view, Fill
+
+@testset "fixed, per-item and omitted asymptotes" begin
+    b, a = [0.0, -0.5], [1.5, 0.75]
+    for (inner, θ) in ((ItemBank2PL(b, a), 0.5), (ItemBankMirt2PL(b, [a'; 0.1 0.2]), [0.5, -0.3]))
+        for guesses in (nothing, 0.25f0, Float32[0.1, 0.2]), slips in (nothing, 0.05, [0.1, 0.15])
+            bank = GuessAndSlipItemBank(inner; guesses, slips)
+            @test bank.inner_bank === inner
+            @test guess_slip_indicators(bank) == (isnothing(guesses), isnothing(slips))
+            @test params_per_item(bank) == 2 + !isnothing(guesses) + !isnothing(slips)
+            if guesses isa Real
+                @test bank.guesses isa Fill
+            end
+            if slips isa Real
+                @test bank.slips isa Fill
+            end
+            for i in eachindex(bank)
+                g = isnothing(guesses) ? 0 : guesses isa Real ? guesses : guesses[i]
+                s = isnothing(slips) ? 0 : slips isa Real ? slips : slips[i]
+                params = item_params(bank, i)
+                @test haskey(params, :guess) == !isnothing(guesses)
+                @test haskey(params, :slip) == !isnothing(slips)
+                @test get(params, :guess, 0) == g
+                @test get(params, :slip, 0) == s
+                ir = ItemResponse(bank, i)
+                p = g + (1 - g - s) * resp(ItemResponse(inner, i), θ)
+                @test resp_vec(ir, θ) ≈ [1 - p, p] rtol = 1e-6
+                @test log_resp_vec(ir)(θ) ≈ log.([1 - p, p]) rtol = 1e-6
+            end
+        end
+    end
+    base = ItemBank2PL(b, a)
+    @test item_params(GuessAndSlipItemBank(base), 1) == item_params(base, 1)
+    @test params_per_item(GuessAndSlipItemBank(base; guesses = 0.0, slips = zeros(2))) == 4
+    single = convert_parameter_type(Float32, base)
+    plain = ItemResponse(single, 1)
+    omitted = ItemResponse(GuessAndSlipItemBank(single), 1)
+    @test log_resp(omitted, 0.2f0) === log_resp(plain, 0.2f0)
+    @test log_resp_vec(omitted, 0.2f0) === log_resp_vec(plain, 0.2f0)
+    @test log_resp_vec(omitted)(0.2f0) === log_resp_vec(plain)(0.2f0)
+    @test_throws DimensionMismatch GuessAndSlipItemBank(base; guesses = [0.2])
+    @test_throws DimensionMismatch GuessAndSlipItemBank(base; slips = zeros(3))
+    @test_throws ArgumentError GuessAndSlipItemBank(GRMItemBank(Thresholds([0.0])); guesses = 0.1)
+end
+
+@testset "guess and slip storage" begin
+    base = ItemBank2PL([0.0, -0.5], [1.5, 0.75])
+    slips = [0.05, 0.1]
+    bank = GuessAndSlipItemBank(base; guesses = 0.25f0, slips)
+    @test eltype(bank.guesses) === eltype(bank.slips) === Float64
+    @test bank.slips === slips
+    @test bank === GuessAndSlipItemBank(0.25f0, slips, base)
+    copied = subset(bank, [2, 1])
+    viewed = subset_view(bank, [2, 1])
+    slips[2] = 0.2
+    @test item_params(viewed, 1) == item_params(bank, 2)
+    @test item_params(copied, 1).slip == 0.1
+    @test viewed.guesses isa Fill
+    @test reparameterize(SlopeIntercept, bank).guesses === bank.guesses
+    @test replace_basic_item_bank(bank, identity) === bank
+    for select in (subset, subset_view)
+        sub = select(GuessAndSlipItemBank(base; guesses = 0.2), [2])
+        @test guess_slip_indicators(sub) == (false, true)
+    end
+end
 
 @testset "4PL asymptotes" begin
     guesses, slips = [0.2], [0.1]
@@ -23,8 +88,17 @@ using FittedItemBanks: convert_parameter_type, item_params, params_per_item
     mixed = ItemBank4PL([0.0], [1.5], Float32[0.25], [0.1])
     @test resp(ItemResponse(mixed, 1), 0.0) ≈ 0.575
 
+    for (three, four, a) in ((ItemBank3PL, ItemBank4PL, [1.5]),
+            (ItemBankMirt3PL, ItemBankMirt4PL, [1.5; 0.5;;]))
+        @test three([0.0], a, 0.2).guesses isa Fill
+        bank = four([0.0], a, 0.2, [0.1])
+        @test bank.inner_bank isa CdfItemBank
+        @test item_params(bank, 1).guess == 0.2
+        @test item_params(bank, 1).slip == 0.1
+    end
+
     for (g, s) in ((0.2, 0.1), (0.2f0, 0.1f0), (big"0.2", big"0.1"), (0.2f0, 0.1))
-        fixed = FittedItemBanks.FixedGuessSlipItemBank(g, s, ItemBank2PL([0.0], [1.5]))
+        fixed = GuessAndSlipItemBank(ItemBank2PL([0.0], [1.5]); guesses = g, slips = s)
         @test eltype(fixed.guesses) === eltype(fixed.slips) === promote_type(typeof(g), typeof(s))
         @test resp(ItemResponse(fixed, 1), 0.0) ≈ (g + (1 - s)) / 2
     end
@@ -35,11 +109,11 @@ end
     guesses = [0.2, 0.15]
     slips = [0.1, 0.05]
     banks = (
-        ("guess and slip", GuessAndSlipItemBank(guesses, slips, inner)),
-        ("guess only", GuessItemBank(guesses, inner)),
-        ("slip only", SlipItemBank(slips, inner)),
-        ("fixed guess", FixedGuessItemBank(0.2, inner)),
-        ("fixed slip", FixedSlipItemBank(0.1, inner)),
+        ("guess and slip", GuessAndSlipItemBank(inner; guesses, slips)),
+        ("guess only", GuessAndSlipItemBank(inner; guesses)),
+        ("slip only", GuessAndSlipItemBank(inner; slips)),
+        ("fixed guess", GuessAndSlipItemBank(inner; guesses = 0.2)),
+        ("fixed slip", GuessAndSlipItemBank(inner; slips = 0.1)),
     )
 
     for (name, bank) in banks, T in (Float32, Float64, BigFloat)
@@ -73,10 +147,10 @@ end
         guesses = T[0.2, 0.15]
         slips = T[0.1, 0.05]
         for (bank, expected_guesses, expected_slips) in (
-            (GuessItemBank(guesses, inner), guesses, zeros(T, 2)),
-            (SlipItemBank(slips, inner), zeros(T, 2), slips),
-            (FixedGuessItemBank(guesses[1], inner), fill(guesses[1], 2), zeros(T, 2)),
-            (FixedSlipItemBank(slips[1], inner), zeros(T, 2), fill(slips[1], 2)),
+            (GuessAndSlipItemBank(inner; guesses), guesses, zeros(T, 2)),
+            (GuessAndSlipItemBank(inner; slips), zeros(T, 2), slips),
+            (GuessAndSlipItemBank(inner; guesses = guesses[1]), fill(guesses[1], 2), zeros(T, 2)),
+            (GuessAndSlipItemBank(inner; slips = slips[1]), zeros(T, 2), fill(slips[1], 2)),
         )
             @test eltype(bank.guesses) === T
             @test eltype(bank.slips) === T

@@ -64,7 +64,7 @@ It preserves the response function and wrappers, including guess and slip.
 
 ```@example predictors
 base = CdfItemBank(Normal(); difficulties=[0.5], discriminations=[2.0; 1.0;;])
-wrapped = GuessAndSlipItemBank([0.1], [0.05], base)
+wrapped = GuessAndSlipItemBank(base; guesses = 0.1, slips = 0.05)
 changed = reparameterize(SlopeIntercept, wrapped)
 @assert resp_vec(ItemResponse(wrapped, 1), ability) ≈ resp_vec(ItemResponse(changed, 1), ability)
 item_params(changed, 1)
@@ -140,7 +140,7 @@ FittedItemBanks.domdims(::CubicPredictor) = 0
 FittedItemBanks.item_params(p::CubicPredictor, i) = (; center = p.centers[i])
 
 base = CdfItemBank(Normal(), CubicPredictor([0.5]))
-wrapped = GuessAndSlipItemBank([0.2], [0.1], base)
+wrapped = GuessAndSlipItemBank(base; guesses = 0.2, slips = 0.1)
 evaluate = log_resp_vec(ItemResponse(wrapped, 1))
 evaluate(0.5)
 ```
@@ -233,10 +233,33 @@ Modules = [FittedItemBanks]
 Pages   = ["response_items.jl", "thresholds.jl", "nominal_items.jl"]
 ```
 
-## Other composable item banks
+## Guessing and slipping
 
-The composable item banks allow flexible specification of item banks by
-combining different blocks to build a variety of model parameterisations.
+Use [`GuessAndSlipItemBank`](@ref) with any Boolean item bank. Supply a
+scalar for a shared value or a vector for one value per item. You can mix
+the two forms. Omitting either keyword sets that probability to zero and
+leaves it out of `item_params`. An explicit scalar zero counts as a parameter.
+
+```@example predictors
+base = ItemBank2PL([0.0, 0.5], [1.5, 1.0])
+guess_only = GuessAndSlipItemBank(base; guesses = 0.25)
+slip_only = GuessAndSlipItemBank(base; slips = [0.1, 0.05])
+both = GuessAndSlipItemBank(base; guesses = 0.25, slips = [0.1, 0.05])
+@assert resp(ItemResponse(both, 1), 0.0) ≈ 0.25 + (1 - 0.25 - 0.1) * 0.5
+[item_params(bank, 1) for bank in (guess_only, slip_only, both)]
+```
+
+The same scalar and vector conventions apply to the guess and slip arguments
+of the 3PL and 4PL constructors, including MIRT. A single wrapper applies both
+asymptotes so the lower limit is `guess` and the upper limit is `1 - slip`.
+
+| Previous helper | Replacement |
+|---|---|
+| `GuessItemBank(g, bank)` or `FixedGuessItemBank(g, bank)` | `GuessAndSlipItemBank(bank; guesses=g)` |
+| `SlipItemBank(s, bank)` or `FixedSlipItemBank(s, bank)` | `GuessAndSlipItemBank(bank; slips=s)` |
+| `GuessSlipItemBank(g, s, bank)` or `FixedGuessSlipItemBank(g, s, bank)` | `GuessAndSlipItemBank(bank; guesses=g, slips=s)` |
+
+The positional constructor `GuessAndSlipItemBank(g, s, bank)` remains available.
 
 ```@autodocs
 Modules = [FittedItemBanks]

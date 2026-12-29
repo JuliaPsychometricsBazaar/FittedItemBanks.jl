@@ -36,12 +36,12 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
             ("2PL", base),
             ("3PL", ItemBank3PL(difficulties, slopes, guesses)),
             ("4PL", ItemBank4PL(difficulties, slopes, guesses, slips)),
-            ("fixed guess", FixedGuessItemBank(0.2, base)),
-            ("fixed slip", FixedSlipItemBank(0.1, base)),
-            ("slip", SlipItemBank(slips, base)),
+            ("fixed guess", GuessAndSlipItemBank(base; guesses = 0.2)),
+            ("fixed slip", GuessAndSlipItemBank(base; slips = 0.1)),
+            ("slip", GuessAndSlipItemBank(base; slips)),
             ("zero guess/slip", GuessAndSlipItemBank(zeros(2), zeros(2), base)),
-            ("certain true", FixedGuessItemBank(1.0, base)),
-            ("certain false", FixedSlipItemBank(1.0, base)))
+            ("certain true", GuessAndSlipItemBank(base; guesses = 1.0)),
+            ("certain false", GuessAndSlipItemBank(base; slips = 1.0)))
         push!(fixtures, (name, bank, scalar_points, !(name in ("certain true", "certain false"))))
     end
     for (name, bank) in (

@@ -1,15 +1,3 @@
-function FixedGuessSlipItemBank(guess, slip, item_bank)
-    guess, slip = promote(guess, slip)
-    n = length(item_bank)
-    GuessAndSlipItemBank(Fill(guess, n), Fill(slip, n), item_bank)
-end
-
-function GuessSlipItemBank(guesses, slips, item_bank)
-    T = promote_type(eltype(guesses), eltype(slips))
-    GuessAndSlipItemBank(
-        convert(AbstractArray{T}, guesses), convert(AbstractArray{T}, slips), item_bank)
-end
-
 # TODO: 1PL
 
 """
@@ -32,7 +20,7 @@ function ItemBank3PL(
         discriminations,
         guesses
 )
-    GuessItemBank(guesses, ItemBank2PL(difficulties, discriminations))
+    GuessAndSlipItemBank(ItemBank2PL(difficulties, discriminations); guesses)
 end
 
 """
@@ -46,7 +34,7 @@ function ItemBank4PL(
         guesses,
         slips
 )
-    GuessSlipItemBank(guesses, slips, ItemBank2PL(difficulties, discriminations))
+    GuessAndSlipItemBank(ItemBank2PL(difficulties, discriminations); guesses, slips)
 end
 
 """
@@ -69,7 +57,7 @@ function ItemBankMirt3PL(
         discriminations,
         guesses
 )
-    GuessItemBank(guesses, ItemBankMirt2PL(difficulties, discriminations))
+    GuessAndSlipItemBank(ItemBankMirt2PL(difficulties, discriminations); guesses)
 end
 
 """
@@ -83,7 +71,7 @@ function ItemBankMirt4PL(
         guesses,
         slips
 )
-    GuessSlipItemBank(guesses, slips, ItemBankMirt2PL(difficulties, discriminations))
+    GuessAndSlipItemBank(ItemBankMirt2PL(difficulties, discriminations); guesses, slips)
 end
 
 function ItemBankGPCM(

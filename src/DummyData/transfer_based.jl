@@ -57,21 +57,19 @@ end
 
 function dummy_item_bank(
         rng::AbstractRNG, spec::SimpleItemBankSpec{StdModel3PL}, num_questions, rest...)
-    GuessItemBank(
-        dummy_guesses(rng, num_questions),
-        dummy_item_bank(rng, SimpleItemBankSpec(StdModel2PL(), spec.domain, spec.response),
-            num_questions, rest...)
-    )
+    guesses = dummy_guesses(rng, num_questions)
+    base = dummy_item_bank(rng, SimpleItemBankSpec(StdModel2PL(), spec.domain, spec.response),
+        num_questions, rest...)
+    GuessAndSlipItemBank(base; guesses)
 end
 
 function dummy_item_bank(
         rng::AbstractRNG, spec::SimpleItemBankSpec{StdModel4PL}, num_questions, rest...)
-    GuessAndSlipItemBank(
-        dummy_guesses(rng, num_questions),
-        dummy_slips(rng, num_questions),
-        dummy_item_bank(rng, SimpleItemBankSpec(StdModel2PL(), spec.domain, spec.response),
-            num_questions, rest...)
-    )
+    guesses = dummy_guesses(rng, num_questions)
+    slips = dummy_slips(rng, num_questions)
+    base = dummy_item_bank(rng, SimpleItemBankSpec(StdModel2PL(), spec.domain, spec.response),
+        num_questions, rest...)
+    GuessAndSlipItemBank(base; guesses, slips)
 end
 
 function item_bank_to_full_dummy(rng, item_bank, num_testees)

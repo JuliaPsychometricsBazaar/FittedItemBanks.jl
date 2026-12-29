@@ -2,38 +2,58 @@ using Setfield
 using Lazy: @forward
 using ConstructionBase: setproperties
 
-## GuessAndSlipItemBank implementation
+# Fixed values and omitted parameters both use constant storage. Only the
+# latter use Zeros, so an explicit zero still counts as a model parameter.
+_asymptote_values(::Nothing, T, n) = Zeros{T}(n)
+_asymptote_values(x::Real, T, n) = Fill(convert(T, x), n)
+function _asymptote_values(xs::AbstractVector{<:Real}, T, n)
+    length(xs) == n || throw(DimensionMismatch("expected $n values, got $(length(xs))"))
+    convert(AbstractVector{T}, xs)
+end
 
+"""
+    GuessAndSlipItemBank(inner_bank; guesses = nothing, slips = nothing)
+    GuessAndSlipItemBank(guesses, slips, inner_bank)
+
+Transform a Boolean bank's success probability `p` to
+`guess + (1 - guess - slip) * p`. A scalar applies to all items, a vector
+supplies one value per item, and an omitted parameter contributes zero.
+The two parameters can use different forms and are promoted to a common
+numeric type. Supply nonnegative values with `guess + slip <= 1`.
+
+For example, `GuessAndSlipItemBank(bank; guesses = 0.25, slips = [0.1, 0.05])`
+uses a shared guessing probability and separate slips for two items.
+"""
 struct GuessAndSlipItemBank{
     InnerItemBankT <: AbstractItemBank,
-    ParamT <: Number,
-    GuessArrayT <: AbstractArray{ParamT},
-    SlipArrayT <: AbstractArray{ParamT}
+    ParamT <: Real,
+    GuessArrayT <: AbstractVector{ParamT},
+    SlipArrayT <: AbstractVector{ParamT}
 } <: AbstractItemBank
     guesses::GuessArrayT
     slips::SlipArrayT
     inner_bank::InnerItemBankT
 
-    function GuessAndSlipItemBank(guesses, slips, inner_bank)
-        if !(ResponseType(inner_bank) isa BooleanResponse)
-            error("Guess/slip item banks can only wrap item banks with a ResponseType of BooleanResponse, not $(ResponseType(inner_bank))")
+    function GuessAndSlipItemBank(inner_bank::AbstractItemBank; guesses = nothing, slips = nothing)
+        ResponseType(inner_bank) isa BooleanResponse ||
+            throw(ArgumentError("guess and slip require a Boolean item bank"))
+        T = if guesses === nothing
+            slips === nothing ? Int : eltype(slips)
+        elseif slips === nothing
+            eltype(guesses)
+        else
+            promote_type(eltype(guesses), eltype(slips))
         end
-        param_t = eltype(guesses)
-        # XXX: Could also promote two to match rather than this check
-        if eltype(slips) !== param_t 
-            error("Guess/slip item banks must have the same parameter type for guesses and slips")
-        end
-        # XXX: No need for the following, but could promote guesses/slips to the same type as inner bank?
-        #=
-        if eltype(inner_bank) !== param_t
-            error("Guess/slip item banks must have the same parameter type for inner bank and guesses/slips")
-        end
-        =#
-        new{typeof(inner_bank), param_t, typeof(guesses), typeof(slips)}(
-            guesses, slips, inner_bank
-        )
+        n = length(inner_bank)
+        g = _asymptote_values(guesses, T, n)
+        s = _asymptote_values(slips, T, n)
+        new{typeof(inner_bank), T, typeof(g), typeof(s)}(g, s, inner_bank)
     end
 end
+
+# Also used by ConstructionBase when rebuilding a wrapper from its fields.
+GuessAndSlipItemBank(guesses, slips, inner_bank) =
+    GuessAndSlipItemBank(inner_bank; guesses, slips)
 
 function irf_size(guess, slip)
     guess, slip = promote(guess, slip)
@@ -80,26 +100,11 @@ function guess_slip_indicators(item_bank::GuessAndSlipItemBank)
 end
 
 function item_params(item_bank::GuessAndSlipItemBank, idx)
+    params = item_params(item_bank.inner_bank, idx)
     guesses_zeros, slips_zeros = guess_slip_indicators(item_bank)
-    if guesses_zeros && slips_zeros
-        item_params(item_bank, idx)
-    elseif guesses_zeros
-        (;
-            item_params(item_bank.inner_bank, idx)...,
-            slip = item_bank.slips[idx]
-        )
-    elseif slips_zeros
-        (;
-            item_params(item_bank.inner_bank, idx)...,
-            guess = item_bank.guesses[idx]
-        )
-    else
-        (;
-            item_params(item_bank.inner_bank, idx)...,
-            guess = item_bank.guesses[idx],
-            slip = item_bank.slips[idx]
-        )
-    end
+    guess = guesses_zeros ? (;) : (; guess = item_bank.guesses[idx])
+    slip = slips_zeros ? (;) : (; slip = item_bank.slips[idx])
+    (; params..., guess..., slip...)
 end
 
 function convert_parameter_type(T::Type, item_bank::GuessAndSlipItemBank)
@@ -190,6 +195,10 @@ end
 end
 
 function log_resp(ir::ItemResponse{<:GuessAndSlipItemBank}, response, θ)
+    # Omitted parameters have no precision of their own. Avoid widening the
+    # inner log probabilities through log(float(0)) when both are absent.
+    all(guess_slip_indicators(ir.item_bank)) &&
+        return log_resp(inner_item_response(ir), response, θ)
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
     scale = irf_size(guess, slip)
@@ -201,6 +210,7 @@ end
 log_resp(ir::ItemResponse{<:GuessAndSlipItemBank}, θ) = log_resp(ir, true, θ)
 
 function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank})
+    all(guess_slip_indicators(ir.item_bank)) && return log_resp_vec(inner_item_response(ir))
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
     log_guess, log_slip = log(float(guess)), log(float(slip))
@@ -214,6 +224,7 @@ function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank})
 end
 
 @inline function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank}, θ)
+    all(guess_slip_indicators(ir.item_bank)) && return log_resp_vec(inner_item_response(ir), θ)
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
     scale = irf_size(guess, slip)
@@ -226,37 +237,10 @@ end
 
 function params_per_item(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank})
     guesses_zeros, slips_zeros = guess_slip_indicators(item_bank)
-    n = params_per_item(item_bank.inner_bank)
-    if guesses_zeros && slips_zeros
-        n
-    elseif guesses_zeros || slips_zeros
-        n + 1
-    else
-        n + 2
-    end
+    params_per_item(item_bank.inner_bank) + !guesses_zeros + !slips_zeros
 end
 
 function spec_description(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank}; level=:long)
     ppi = params_per_item(item_bank)
     return spec_description(item_bank.inner_bank; ppi, level)
-end
-
-## Psuedo-constructors
-
-function FixedGuessItemBank(guess, inner_bank)
-    GuessItemBank(Fill(guess, length(inner_bank)), inner_bank)
-end
-
-function FixedSlipItemBank(slip, inner_bank)
-    SlipItemBank(Fill(slip, length(inner_bank)), inner_bank)
-end
-
-function GuessItemBank(guesses, inner_bank)
-    nitems = length(inner_bank)
-    GuessAndSlipItemBank(guesses, Zeros{eltype(guesses)}(nitems), inner_bank)
-end
-
-function SlipItemBank(slips, inner_bank)
-    nitems = length(inner_bank)
-    GuessAndSlipItemBank(Zeros{eltype(slips)}(nitems), slips, inner_bank)
 end
