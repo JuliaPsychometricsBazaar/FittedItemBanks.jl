@@ -1,9 +1,13 @@
-function FixedGuessSlipItemBank(guess::Float64, slip::Float64, item_bank)
-    FixedSlipItemBank(slip, FixedGuessItemBank(guess, item_bank))
+function FixedGuessSlipItemBank(guess, slip, item_bank)
+    guess, slip = promote(guess, slip)
+    n = length(item_bank)
+    GuessAndSlipItemBank(Fill(guess, n), Fill(slip, n), item_bank)
 end
 
-function GuessSlipItemBank(guesses::Vector{Float64}, slips::Vector{Float64}, item_bank)
-    SlipItemBank(slips, GuessItemBank(guesses, item_bank))
+function GuessSlipItemBank(guesses, slips, item_bank)
+    T = promote_type(eltype(guesses), eltype(slips))
+    GuessAndSlipItemBank(
+        convert(AbstractArray{T}, guesses), convert(AbstractArray{T}, slips), item_bank)
 end
 
 # TODO: 1PL
@@ -34,6 +38,7 @@ end
 """
 Convenience function to construct an item bank of the standard 4-parameter
 logistic single-dimensional IRT model.
+The lower and upper asymptotes are `guess` and `1 - slip` for each item.
 """
 function ItemBank4PL(
         difficulties,
@@ -41,7 +46,7 @@ function ItemBank4PL(
         guesses,
         slips
 )
-    SlipItemBank(slips, ItemBank3PL(difficulties, discriminations, guesses))
+    GuessSlipItemBank(guesses, slips, ItemBank2PL(difficulties, discriminations))
 end
 
 """
@@ -70,6 +75,7 @@ end
 """
 Convenience function to construct an item bank of the standard 4-parameter
 logistic MIRT model.
+The lower and upper asymptotes are `guess` and `1 - slip` for each item.
 """
 function ItemBankMirt4PL(
         difficulties,
@@ -77,7 +83,7 @@ function ItemBankMirt4PL(
         guesses,
         slips
 )
-    SlipItemBank(slips, ItemBankMirt3PL(difficulties, discriminations, guesses))
+    GuessSlipItemBank(guesses, slips, ItemBankMirt2PL(difficulties, discriminations))
 end
 
 function ItemBankGPCM(
