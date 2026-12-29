@@ -55,10 +55,9 @@ logistic = CdfItemBank(Logistic(), p)
 probit = CdfItemBank(Normal(), p)
 ```
 """
-struct CdfItemBank{D <: ContinuousUnivariateDistribution, P} <: AbstractItemBank
-    distribution::D
-    predictor::P
-end
+const CdfItemBank{D, P} = ResponseItemBank{BinaryCdf{D}, P}
+
+CdfItemBank(distribution, predictor) = ResponseItemBank(BinaryCdf(distribution), predictor)
 
 # Keep the original constructors and dispatch on each of the four specializations.
 """Scalar [`CdfItemBank`](@ref) with a [`DifficultyDiscrimination`](@ref) predictor."""
@@ -72,26 +71,6 @@ const SlopeInterceptMirtItemBank{D, B, A <: AbstractMatrix} = CdfItemBank{D, Slo
 
 const LinearCdfItemBank = CdfItemBank{<:Any, <:LinearPredictor}
 params_per_item(::LinearCdfItemBank) = 2
-
-Base.length(bank::CdfItemBank) = length(bank.predictor)
-DomainType(bank::CdfItemBank) = DomainType(bank.predictor)
-domdims(bank::CdfItemBank) = domdims(bank.predictor)
-ResponseType(::CdfItemBank) = BooleanResponse()
-num_response_categories(::ItemResponse{<:CdfItemBank}) = 2
-item_params(bank::CdfItemBank, i) = item_params(bank.predictor, i)
-
-function subset(bank::CdfItemBank, idxs)
-    CdfItemBank(bank.distribution, subset(bank.predictor, idxs))
-end
-
-function subset_view(bank::CdfItemBank, idxs)
-    CdfItemBank(bank.distribution, subset_view(bank.predictor, idxs))
-end
-
-function convert_parameter_type(T::Type, bank::CdfItemBank{D}) where {D}
-    CdfItemBank(convert(constructorof(D){T}, bank.distribution),
-        convert_parameter_type(T, bank.predictor))
-end
 
 norm_abil(ir::ItemResponse{<:CdfItemBank}, θ) = ir.item_bank.predictor(ir.index, θ)
 
@@ -111,9 +90,9 @@ end
     outcome ? resp(ir, θ) : cresp(ir, θ)
 end
 
-@inline function resp_vec(ir::ItemResponse{<:CdfItemBank}, θ)
-    _cdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
-end
+@inline response_probabilities(r::BinaryCdf, score) = _cdf_response_pair(r.distribution, score)
+@inline log_response_probabilities(r::BinaryCdf, score) =
+    _logcdf_response_pair(r.distribution, score)
 
 function log_resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
     distribution = ir.item_bank.distribution
@@ -122,16 +101,6 @@ function log_resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
 end
 
 log_resp(ir::ItemResponse{<:CdfItemBank}, θ) = log_resp(ir, true, θ)
-
-@inline function log_resp_vec(ir::ItemResponse{<:CdfItemBank}, θ)
-    _logcdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function log_resp_vec(ir::ItemResponse{<:CdfItemBank})
-    distribution = ir.item_bank.distribution
-    predict = _prepare_predictor(ir.item_bank.predictor, ir.index)
-    θ -> _logcdf_response_pair(distribution, predict(θ))
-end
 
 function item_response_category_uncertain(ir::ItemResponse{<:CdfItemBank}, outcome;
         mass = default_mass, kwargs...)

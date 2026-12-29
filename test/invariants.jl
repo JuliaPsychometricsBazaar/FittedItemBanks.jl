@@ -54,6 +54,15 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     ranks = [[-1.0, 0.5], [0.0, 2.0, -0.7]]
     push!(fixtures, ("nominal", NominalItemBank(ranks, mirt_slopes, cuts), vector_points, true))
     push!(fixtures, ("GPCM", GPCMItemBank(mirt_slopes, cuts), vector_points, true))
+    for (label, weights, points) in (("scalar", slopes, scalar_points),
+            ("MIRT", mirt_slopes, vector_points))
+        steps = ComposedPredictor(Thresholds(cuts), LinearProjection(weights))
+        for dist in (Logistic(), Normal())
+            grm = ResponseItemBank(CumulativeCdf(dist), steps)
+            push!(fixtures, ("$label GRM $dist", grm, points, true))
+        end
+        push!(fixtures, ("$label adjacent GPCM", GPCMItemBank(steps), points, true))
+    end
     for (name, bank) in (
             ("adapted nominal", NominalItemBank(ranks, slopes, cuts)),
             ("adapted GPCM", GPCMItemBank(slopes, cuts)),

@@ -1,6 +1,9 @@
 # Parametric item banks
 
-Parametric IRT models
+[`ResponseItemBank`](@ref) pairs a predictor with a response function.
+The predictor determines the ability domain and computes scores. The response
+function maps those scores to probabilities. For example, `CdfItemBank(dist, p)`
+is shorthand for `ResponseItemBank(BinaryCdf(dist), p)`.
 
 ## High-level item banks
 
@@ -134,6 +137,72 @@ Modules = [FittedItemBanks]
 Pages   = ["cdf_items.jl", "predictors.jl", "monopoly.jl", "bspline.jl", "composed_predictors.jl"]
 ```
 
+## Categorical response functions
+
+### Graded response and generalized partial credit
+
+For an item with `K` categories, [`Thresholds`](@ref) subtracts each of
+`K - 1` thresholds from a scalar score `z`. The thresholds use the same
+scale as `z`. For example, if the desired steps are `a * (θ - b[k])`,
+use `LinearProjection([a])` and thresholds `a .* b`. A vector of vectors
+allows different category counts across items.
+
+```@example predictors
+thresholds = Thresholds([[-1.0, 1.0], [0.25]])
+steps = ComposedPredictor(thresholds, LinearProjection([2.0, 0.5]))
+grm = ResponseItemBank(CumulativeCdf(Logistic()), steps)
+logits = ComposedPredictor(CumulativeScores(), steps)
+gpcm = ResponseItemBank(Softmax(), logits)
+@assert gpcm === GPCMItemBank(steps)
+(steps = steps(1, 0.25), logits = logits(1, 0.25),
+    graded = resp_vec(ItemResponse(grm, 1), 0.25),
+    partial_credit = resp_vec(ItemResponse(gpcm, 1), 0.25))
+```
+
+Both banks label responses `1:K`. They interpret the step scores differently.
+
+- In the graded response model (GRM), `cdf(dist, steps(i, θ)[k])` gives
+  `P(Y > k)`. [`CumulativeCdf`](@ref) takes differences of successive tail
+  probabilities. Thresholds must increase strictly within each item.
+- In the generalized partial credit model (GPCM), step `k` gives
+  `log(P(Y = k + 1) / P(Y = k))`. [`CumulativeScores`](@ref) starts with
+  a zero reference logit and sums the steps. [`Softmax`](@ref) normalizes
+  the resulting category logits. Steps can occur in any order.
+
+Either model can use the nonlinear multidimensional predictor from above.
+The same threshold values now refer to the polynomial's output scale.
+
+```@example predictors
+nonlinear_steps = ComposedPredictor(thresholds, scores)
+graded = ResponseItemBank(CumulativeCdf(Normal()), nonlinear_steps)
+partial_credit = GPCMItemBank(nonlinear_steps)
+[resp_vec(ItemResponse(model, 1), [0.5, -0.75]) for model in (graded, partial_credit)]
+```
+
+### Converting category cut points to steps
+
+`GPCMItemBank(discriminations, cut_points)` retains the nominal model's
+one cut point per category. Its category logits are `k * (z + d[k])`.
+Taking consecutive differences gives step thresholds
+`k * d[k] - (k + 1) * d[k + 1]`. [`Thresholds`](@ref) performs this
+conversion for nominal banks with ranks `1:K`.
+
+```@example predictors
+legacy = GPCMItemBank([1.5], [[0.0, -0.5, 0.2]])
+converted = GPCMItemBank(ComposedPredictor(Thresholds(legacy),
+    LinearProjection(legacy.discriminations)))
+@assert resp_vec(ItemResponse(legacy, 1), [0.3]) ≈ resp_vec(ItemResponse(converted, 1), [0.3])
+Thresholds(legacy).thresholds
+```
+
+The original constructor uses vector abilities even with a single dimension.
+The example preserves that convention by using the stored discrimination matrix.
+
+```@autodocs
+Modules = [FittedItemBanks]
+Pages   = ["response_items.jl", "thresholds.jl", "nominal_items.jl"]
+```
+
 ## Other composable item banks
 
 The composable item banks allow flexible specification of item banks by
@@ -141,5 +210,5 @@ combining different blocks to build a variety of model parameterisations.
 
 ```@autodocs
 Modules = [FittedItemBanks]
-Pages   = ["guess_slip_items.jl", "nominal_items.jl"]
+Pages   = ["guess_slip_items.jl"]
 ```

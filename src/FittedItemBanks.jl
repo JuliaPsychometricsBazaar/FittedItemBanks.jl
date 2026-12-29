@@ -8,6 +8,9 @@ module FittedItemBanks
 export AbstractItemBank
 export GuessAndSlipItemBank
 export GuessItemBank, SlipItemBank, FixedGuessItemBank, FixedSlipItemBank
+export ResponseItemBank, BinaryCdf, CumulativeCdf, Softmax
+export Thresholds, CumulativeScores, NominalPredictor
+export ScoreType, ScalarScore, VectorScore
 export CdfItemBank, DifficultyDiscrimination, SlopeIntercept
 export LinearProjection, ComposedPredictor
 export TransferItemBank, SlopeInterceptTransferItemBank
@@ -49,7 +52,7 @@ using Distributions: Logistic, UnivariateDistribution, Normal, MvNormal, Zeros, 
 using Lazy: @forward
 using ArraysOfArrays: VectorOfArrays, VectorOfSimilarVectors
 using FillArrays: Fill, Zeros
-using StaticArrays: SVector
+using StaticArrays: SVector, SA
 import PsychometricsBazaarBase: power_summary
 using PsychometricsBazaarBase.IndentWrappers: indent
 using PsychometricsBazaarBase.ConstDistributions: normal_scaled_logistic, std_logistic
@@ -496,7 +499,9 @@ function convert_parameter_type end
 include("./adapter.jl")
 include("./logitembank.jl")
 include("./predictors.jl")
+include("./response_items.jl")
 include("./composed_predictors.jl")
+include("./thresholds.jl")
 include("./cdf_items.jl")
 include("./monopoly.jl")
 include("./bspline.jl")

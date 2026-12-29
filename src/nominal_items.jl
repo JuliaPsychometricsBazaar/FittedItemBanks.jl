@@ -1,23 +1,68 @@
-using StaticArrays
-
-PerRankReal = AbstractArray{<:AbstractArray{<:Real}, 1}
-PerCategoryFloat = AbstractArray{<:AbstractArray{Float64}, 1}
+const CategoryParameters = AbstractVector{<:AbstractVector{<:Real}}
 
 """
-```julia
-struct $(FUNCTIONNAME) <: AbstractItemBank
-$(FUNCTIONNAME)(ranks, discriminations, cut_points) -> $(FUNCTIONNAME)
-DomainType(::NominalItemBank) = VectorContinuousDomain()
-ResponseType(::NominalItemBank) = MultinomialResponse()
-```
+    NominalPredictor(ranks, discriminations, cut_points)
 
-This item bank implements the nominal model. [The Graded Partial Credit Model
-(GPCM) is implemented in terms of this](@ref GPCMItemBank).
+Return one logit per category. For projected ability `z`, category `k` has
+score `rank[k] * (z + cut_point[k])`. Each item occupies one column of
+the discrimination matrix. A vector denotes a one-row matrix.
+"""
+struct NominalPredictor{R <: CategoryParameters, C <: CategoryParameters, A <: AbstractMatrix{<:Real}}
+    ranks::R
+    discriminations::A
+    cut_points::C
 
-Currently, this item bank only supports the normal scaled logistic as the
-characteristic/transfer function.
+    function NominalPredictor(ranks::R, a::A, cuts::C) where {
+            R <: CategoryParameters, C <: CategoryParameters, A <: AbstractMatrix{<:Real}}
+        length(ranks) == size(a, 2) == length(cuts) ||
+            throw(DimensionMismatch("expected ranks, discriminations and cut points for each item"))
+        for i in eachindex(ranks, cuts)
+            length(ranks[i]) == length(cuts[i]) > 0 ||
+                throw(DimensionMismatch("expected one rank and cut point per category for item $i"))
+        end
+        new{R, C, A}(ranks, a, cuts)
+    end
+end
 
-See also: [`GPCMItemBank`](@ref) (psuedo-constructor)
+NominalPredictor(ranks, a::AbstractVector, cuts) = NominalPredictor(ranks, reshape(a, 1, :), cuts)
+NominalPredictor(ranks::AbstractMatrix, a::AbstractMatrix, cuts::AbstractMatrix) =
+    NominalPredictor(eachcol(ranks), a, eachcol(cuts))
+
+Base.length(p::NominalPredictor) = length(p.ranks)
+DomainType(::NominalPredictor) = VectorContinuousDomain()
+domdims(p::NominalPredictor) = size(p.discriminations, 1)
+ScoreType(::NominalPredictor) = VectorScore()
+num_scores(p::NominalPredictor, i) = length(p.ranks[i])
+
+function _prepare_predictor(p::NominalPredictor, i)
+    ranks, cuts = p.ranks[i], p.cut_points[i]
+    a = @view p.discriminations[:, i]
+    θ -> SVector{length(ranks)}(ranks .* (dot(a, θ) .+ cuts))
+end
+
+(p::NominalPredictor)(i, θ) = _prepare_predictor(p, i)(θ)
+
+function item_params(p::NominalPredictor, i)
+    (; ranks = p.ranks[i], discrimination = @view(p.discriminations[:, i]),
+        cut_points = p.cut_points[i])
+end
+
+function subset(p::NominalPredictor, idxs)
+    NominalPredictor(copy.(p.ranks[idxs]), p.discriminations[:, idxs], copy.(p.cut_points[idxs]))
+end
+
+@views function subset_view(p::NominalPredictor, idxs)
+    NominalPredictor(p.ranks[idxs], p.discriminations[:, idxs], p.cut_points[idxs])
+end
+
+function convert_parameter_type(T::Type, p::NominalPredictor)
+    NominalPredictor([T.(r) for r in p.ranks], T.(p.discriminations), [T.(d) for d in p.cut_points])
+end
+
+"""
+    NominalItemBank(ranks, discriminations, cut_points)
+
+Combine a [`NominalPredictor`](@ref) with [`Softmax`](@ref).
 
 ### References:
 
@@ -26,45 +71,28 @@ See also: [`GPCMItemBank`](@ref) (psuedo-constructor)
     Psychometrika.
    ](https://doi.org/10.1007/BF02291411)
 """
-struct NominalItemBank{RankStorageT <: PerRankReal, CategoryStorageT <: PerCategoryFloat} <:
-       AbstractItemBank
-    ranks::RankStorageT # ak_1 ... ak_k
-    discriminations::Matrix{Float64} # a_1 ... a_n
-    cut_points::CategoryStorageT # d_1 ... d_k
+const NominalItemBank{R, C, A} = ResponseItemBank{Softmax, NominalPredictor{R, C, A}}
+NominalItemBank(ranks, a, cuts) = ResponseItemBank(Softmax(), NominalPredictor(ranks, a, cuts))
 
-    function NominalItemBank(ranks, discriminations, cut_points)
-        if length(ranks) != length(cut_points)
-            error(
-                "Number of ranks should match number of cut points"
-            )
-        end
-        if size(discriminations, 2) != length(cut_points)
-            error(
-                "Number of cut points " *
-                "should match number of item in 2nd dimension of discriminations"
-            )
-        end
-        new{typeof(ranks), typeof(cut_points)}(ranks, discriminations, cut_points)
-    end
+function Base.getproperty(bank::NominalItemBank, name::Symbol)
+    name === :response_function || name === :predictor ? getfield(bank, name) :
+        getproperty(getfield(bank, :predictor), name)
 end
 
-function NominalItemBank(ranks::Matrix{Float64}, discriminations::Matrix{Float64},
-        cut_points::Matrix{Float64})
-    NominalItemBank(VectorOfSimilarVectors(ranks), discriminations,
-        VectorOfSimilarVectors(cut_points))
-end
-
-function NominalItemBank(ranks, discriminations::Vector{Float64}, cut_points)
-    NominalItemBank(ranks, reshape(discriminations, 1, :), cut_points)
-end
+Base.propertynames(bank::NominalItemBank, private::Bool = false) =
+    (:response_function, :predictor, propertynames(bank.predictor, private)...)
 
 """
-```julia
-$(FUNCTIONNAME)(discriminations, cut_points) -> NominalItemBank
-```
+    GPCMItemBank(steps)
+    GPCMItemBank(discriminations, cut_points)
 
-This psuedo-constructor creates a [`NominalItemBank`](@ref) implementing the Graded
-Partial Credit Model (GPCM).
+Build the generalized partial credit model from a [`Thresholds`](@ref)
+predictor, optionally composed with a scalar score. This is shorthand for
+`ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))`.
+
+The two-argument constructor retains the original [`NominalItemBank`](@ref)
+parameterization with one cut point per **category**. Convert such a bank
+with `Thresholds(bank)` to obtain one threshold per **step**.
 
 ### References:
 
@@ -77,60 +105,24 @@ Partial Credit Model (GPCM).
     In Handbook of Modern Item Response Theory.
    ](https://doi.org/10.1007/978-1-4757-2691-6_9)
 """
-function GPCMItemBank(discriminations, cut_points::PerCategoryFloat)
-    NominalItemBank(
-        # XXX: Could probably be more efficient by making this lazy somehow
-        [1:length(item_cut_points) for item_cut_points in cut_points],
-        discriminations,
-        cut_points
-    )
+GPCMItemBank(steps::StepPredictor) =
+    ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))
+
+function GPCMItemBank(discriminations, cut_points::AbstractVector)
+    NominalItemBank([1:length(cuts) for cuts in cut_points], discriminations, cut_points)
 end
 
-function GPCMItemBank(discriminations, cut_points::Matrix{Float64})
-    GPCMItemBank(discriminations, VectorOfSimilarVectors(cut_points))
-end
+GPCMItemBank(discriminations, cut_points::AbstractMatrix) =
+    GPCMItemBank(discriminations, eachcol(cut_points))
 
-DomainType(::NominalItemBank) = VectorContinuousDomain()
-ResponseType(::NominalItemBank) = MultinomialResponse()
-
-Base.length(item_bank::NominalItemBank) = size(item_bank.discriminations, 2)
-domdims(item_bank::NominalItemBank) = size(item_bank.discriminations, 1)
-
-function subset(item_bank::NominalItemBank, idxs)
-    NominalItemBank(
-        item_bank.ranks[idxs],
-        item_bank.discriminations[:, idxs],
-        item_bank.cut_points[idxs]
-    )
-end
-
-@views function subset_view(item_bank::NominalItemBank, idxs)
-    NominalItemBank(
-        item_bank.ranks[idxs],
-        item_bank.discriminations[:, idxs],
-        item_bank.cut_points[idxs]
-    )
-end
-
-function resp_logdensity_vec(ir::ItemResponse{<:NominalItemBank}, θ)
-    aks = ir.item_bank.ranks[ir.index]
-    as = @view ir.item_bank.discriminations[:, ir.index]
-    ds = ir.item_bank.cut_points[ir.index]
-    StaticArrays.sacollect(SVector{num_ranks(ir), Float64}, aks .* (dot(as, θ) .+ ds))
-end
-
-function num_response_categories(ir::ItemResponse{<:NominalItemBank})
-    length(ir.item_bank.cut_points[ir.index])
-end
-
-function resp(ir::ItemResponse{<:NominalItemBank}, resp, θ)
-    resp_vec(ir, θ)[resp]
-end
-
-function resp_vec(ir::ItemResponse{<:NominalItemBank}, θ)
-    logits = resp_logdensity_vec(ir, θ)
-    outs = exp.(logits .- maximum(logits))
-    outs ./ sum(outs)
+function Thresholds(bank::NominalItemBank)
+    steps = map(bank.ranks, bank.cut_points) do ranks, cuts
+        ranks == 1:length(cuts) ||
+            throw(ArgumentError("GPCM conversion requires consecutive ranks starting at 1"))
+        # Adjacent logit differences are z + (k+1)d[k+1] - k*d[k].
+        [k * cuts[k] - (k + 1) * cuts[k + 1] for k in 1:(length(cuts) - 1)]
+    end
+    Thresholds(steps)
 end
 
 function item_response_category_uncertain(ir::ItemResponse{<:NominalItemBank}, resp_cat;
@@ -138,7 +130,7 @@ function item_response_category_uncertain(ir::ItemResponse{<:NominalItemBank}, r
     aks = ir.item_bank.ranks[ir.index]
     as = @view ir.item_bank.discriminations[:, ir.index]
     ds = ir.item_bank.cut_points[ir.index]
-    c = log((num_ranks(ir) - 1) * (1 - mass) / mass)
+    c = log((num_response_categories(ir) - 1) * (1 - mass) / mass)
     at_ref = dot(as, reference_point)
     acc = Vector{IntervalUnion}(undef, length(as))
     for (d, a_d) in pairs(as)
@@ -167,22 +159,4 @@ function item_response_category_uncertain(ir::ItemResponse{<:NominalItemBank}, r
         end
     end
     return acc
-end
-
-function num_ranks(ir::ItemResponse{<:NominalItemBank})
-    length(ir.item_bank.ranks[ir.index])
-end
-
-function log_resp(ir::ItemResponse{<:NominalItemBank}, resp, θ)
-    outs = resp_logdensity_vec(ir, θ)
-    outs[resp] .- logsumexp(outs)
-end
-
-function log_resp_vec(ir::ItemResponse{<:NominalItemBank}, θ)
-    outs = resp_logdensity_vec(ir, θ)
-    outs .- logsumexp(outs)
-end
-
-function item_params(item_bank::NominalItemBank, idx)
-    (; discrimination = @view item_bank.discriminations[:, idx])
 end

@@ -24,6 +24,10 @@ end
     include("./basic.jl")
 end
 
+@testset "categorical response functions" begin
+    include("./categorical.jl")
+end
+
 @testset "nominal probabilities" begin
     include("./nominal.jl")
 end

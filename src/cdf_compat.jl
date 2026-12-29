@@ -22,11 +22,16 @@ Base.eltype(bank::TransferItemBank) = typeof(bank.predictor.difficulties)
 
 const CdfBankWithParameterAccess = Union{LinearCdfItemBank, MonopolyItemBank, BSplineItemBank}
 
-# Existing callers can still access the original arrays directly on the bank.
-function Base.getproperty(bank::CdfBankWithParameterAccess, name::Symbol)
-    name === :distribution || name === :predictor ? getfield(bank, name) :
-        getproperty(getfield(bank, :predictor), name)
+# Retain the distribution and the original parameter arrays as properties.
+function Base.getproperty(bank::CdfItemBank, name::Symbol)
+    name === :distribution && return getfield(bank, :response_function).distribution
+    if bank isa CdfBankWithParameterAccess && name !== :response_function && name !== :predictor
+        return getproperty(getfield(bank, :predictor), name)
+    end
+    getfield(bank, name)
 end
 
-Base.propertynames(bank::CdfBankWithParameterAccess, private::Bool = false) =
-    (:distribution, :predictor, propertynames(bank.predictor, private)...)
+function Base.propertynames(bank::CdfItemBank, private::Bool = false)
+    names = (:response_function, :distribution, :predictor)
+    bank isa CdfBankWithParameterAccess ? (names..., propertynames(bank.predictor, private)...) : names
+end

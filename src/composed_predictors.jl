@@ -1,37 +1,49 @@
 """
     LinearProjection(weights)
 
-Project a vector ability onto an item-specific direction. Column `i` of
+Multiply a scalar ability by a per-item weight vector, or project a vector
+ability onto an item-specific direction. Column `i` of
 `weights` contains the coefficients of item `i`. The score is
 `dot(θ, weights[:, i])`, with no centering or normalization.
 """
-struct LinearProjection{A <: AbstractMatrix{<:Real}}
+struct LinearProjection{A <: AbstractVecOrMat{<:Real}}
     weights::A
 end
 
-Base.length(p::LinearProjection) = size(p.weights, 2)
-DomainType(::LinearProjection) = VectorContinuousDomain()
-domdims(p::LinearProjection) = size(p.weights, 1)
+Base.length(p::LinearProjection) = size(p.weights, ndims(p.weights))
+DomainType(::LinearProjection{<:AbstractVector}) = OneDimContinuousDomain()
+DomainType(::LinearProjection{<:AbstractMatrix}) = VectorContinuousDomain()
+domdims(::LinearProjection{<:AbstractVector}) = 0
+domdims(p::LinearProjection{<:AbstractMatrix}) = size(p.weights, 1)
 _weights(p::LinearProjection) = p.weights
-item_params(p::LinearProjection, i) = (; weights = @view p.weights[:, i])
+item_params(p::LinearProjection, i) = (; weights = _item_weight(p.weights, i))
 
 function _prepare_predictor(p::LinearProjection, i)
-    weights = @view p.weights[:, i]
-    θ -> dot(θ, weights)
+    weights = _item_weight(p.weights, i)
+    θ -> _projection(θ, weights)
 end
 
 (p::LinearProjection)(i, θ) = _prepare_predictor(p, i)(θ)
+_inverse_score(p::LinearProjection, i, z) = z / p.weights[i]
 
-subset(p::LinearProjection, idxs) = LinearProjection(p.weights[:, idxs])
-subset_view(p::LinearProjection, idxs) = LinearProjection(@view p.weights[:, idxs])
+subset_view(p::LinearProjection, idxs) = LinearProjection(selectdim(p.weights, ndims(p.weights), idxs))
+subset(p::LinearProjection, idxs) = LinearProjection(copy(subset_view(p, idxs).weights))
 convert_parameter_type(T::Type, p::LinearProjection) =
-    LinearProjection(convert(AbstractMatrix{T}, p.weights))
+    LinearProjection(convert(AbstractArray{T}, p.weights))
+
+function _check_composition(outer, inner)
+    length(outer) == length(inner) ||
+        throw(DimensionMismatch("inner and outer predictors must have the same item count"))
+    DomainType(outer) isa OneDimContinuousDomain && ScoreType(inner) isa ScalarScore ||
+        throw(ArgumentError("the outer predictor requires scalar input and a scalar inner score"))
+end
 
 """
     ComposedPredictor(outer, inner)
 
-Evaluate `outer(i, inner(i, θ))` for each item `i`. Both predictors must
-have the same item count and the outer predictor must accept scalar input.
+Evaluate `outer(i, inner(i, θ))` for each item `i`. Item-specific predictors
+must have the same item count. The outer predictor must accept the inner
+score shape. For example, [`CumulativeScores`](@ref) takes a vector of steps.
 The inner predictor determines the ability domain.
 
 Use [`LinearProjection`](@ref) as the inner predictor to apply a scalar curve
@@ -42,14 +54,13 @@ struct ComposedPredictor{O, I}
     inner::I
 
     function ComposedPredictor(outer::O, inner::I) where {O, I}
-        length(outer) == length(inner) ||
-            throw(DimensionMismatch("inner and outer predictors must have the same item count"))
-        DomainType(outer) isa OneDimContinuousDomain ||
-            throw(ArgumentError("the outer predictor must accept a scalar ability"))
+        _check_composition(outer, inner)
         new{O, I}(outer, inner)
     end
 end
 
+ScoreType(p::ComposedPredictor) = ScoreType(p.outer)
+num_scores(p::ComposedPredictor, i) = num_scores(p.outer, i)
 Base.length(p::ComposedPredictor) = length(p.inner)
 DomainType(p::ComposedPredictor) = DomainType(p.inner)
 domdims(p::ComposedPredictor) = domdims(p.inner)
