@@ -54,8 +54,8 @@ using BSplines
         ("GPCM", gpcm, vector_abilities),
         ("scalar nominal", NominalItemBank(ranks, slopes, cuts), scalar_abilities),
         ("scalar GPCM", GPCMItemBank(slopes, cuts), scalar_abilities),
-        ("adapted MIRT", OneDimensionItemBankAdapter(
-            ItemBankMirt2PL(difficulties, reshape(slopes, 1, :))), scalar_abilities),
+        ("one-row MIRT", ItemBankMirt2PL(difficulties, reshape(slopes, 1, :)),
+            [[x] for x in scalar_abilities]),
         ("monopoly", MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,
             VectorOfVectors([[0.7], [1.3]])), scalar_abilities),
         ("B-spline", BSplineItemBank([BSplineBasis(4, [-2.0, 2.0]) for _ in 1:2],

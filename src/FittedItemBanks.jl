@@ -23,7 +23,6 @@ export Smoother, KernelSmoother, NearestNeighborSmoother
 export PointsItemBank
 export DichotomousSmoothedItemBank, DichotomousPointsItemBank,
        MultiGridDichotomousPointsItemBank
-export OneDimensionItemBankAdapter
 export LogItemBank
 export DichotomousPointsWithLogsItemBank
 
@@ -50,7 +49,7 @@ using Distributions: Logistic, UnivariateDistribution, Normal, MvNormal, Zeros, 
 using Lazy: @forward
 using ArraysOfArrays: VectorOfArrays, VectorOfSimilarVectors
 using FillArrays: Fill, Zeros
-using StaticArrays: SVector, SA
+using StaticArrays: SVector
 import PsychometricsBazaarBase: power_summary
 using PsychometricsBazaarBase.IndentWrappers: indent
 using PsychometricsBazaarBase.ConstDistributions: normal_scaled_logistic, std_logistic
@@ -494,7 +493,6 @@ log_resp_vec(ir::ItemResponse) = θ -> log_resp_vec(ir, θ)
 
 function convert_parameter_type end
 
-include("./adapter.jl")
 include("./logitembank.jl")
 include("./predictors.jl")
 include("./response_items.jl")

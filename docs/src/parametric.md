@@ -258,7 +258,19 @@ Thresholds(legacy).thresholds
 
 Both `NominalItemBank` and the two-argument `GPCMItemBank` now interpret a
 vector of discriminations as one coefficient per item for scalar abilities.
-Use a one-row matrix for vector abilities of length one.
+The `OneDimensionItemBankAdapter` wrapper has been removed. If you previously
+wrapped a one-row bank, pass `vec(discriminations)` to its constructor and
+call it with a scalar. To keep passing abilities like `[0.5]`, use a one-row
+matrix instead.
+
+```@example predictors
+row = reshape(a, 1, :)
+scalar_bank = NominalItemBank(ranks, vec(row), cuts)
+vector_bank = NominalItemBank(ranks, row, cuts)
+@assert resp_vec(ItemResponse(scalar_bank, 1), 0.5) ≈
+        resp_vec(ItemResponse(vector_bank, 1), [0.5])
+item_params(scalar_bank, 1)
+```
 
 ```@autodocs
 Modules = [FittedItemBanks]

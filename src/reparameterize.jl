@@ -30,7 +30,5 @@ function _reparameterize(form, bank::GuessAndSlipItemBank)
 end
 
 _reparameterize(form, bank::LogItemBank) = LogItemBank(_reparameterize(form, bank.inner))
-_reparameterize(form, bank::OneDimensionItemBankAdapter) =
-    OneDimensionItemBankAdapter(_reparameterize(form, bank.inner_bank))
 _reparameterize(form, ir::ItemResponse) =
     ItemResponse(_reparameterize(form, ir.item_bank), ir.index)

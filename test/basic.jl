@@ -76,10 +76,8 @@ for spec in iterate_simple_item_bank_specs()
     item_bank = dummy(spec)
     @testset "$desc" begin
         test_item_bank(item_bank)
-        if !(item_bank isa OneDimensionItemBankAdapter) # TODO
-            test_domain(item_bank; with_zero_symmetric = true,
-                with_thresh = params_per_item(spec.model) == 2)
-        end
+        test_domain(item_bank; with_zero_symmetric = true,
+            with_thresh = params_per_item(spec.model) == 2)
         @test length(subset(item_bank, [1, 3])) == 2
         ir = ItemResponse(item_bank, 1)
         idx_arg = []
@@ -91,8 +89,7 @@ for spec in iterate_simple_item_bank_specs()
         else
             @test 0 <= resp(ir, idx_arg..., fill(0.5, domdims(item_bank))) <= 1
         end
-        if spec.domain isa OneDimContinuousDomain &&
-           !(ir.item_bank isa OneDimensionItemBankAdapter)
+        if spec.domain isa OneDimContinuousDomain
             @test length(minabilresp(ir)) == length(maxabilresp(ir)) ==
                   num_response_categories(ir)
         end

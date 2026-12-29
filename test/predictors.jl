@@ -68,13 +68,13 @@ end
     @test convert(DifficultyDiscrimination, p) === p
     @test_throws MethodError reparameterize(Float32, p)
 
-    inner = DifficultyDiscrimination([0.25, -0.5], [2.0 0.75])
+    inner = DifficultyDiscrimination([0.25, -0.5], [2.0, 0.75])
     outer = DifficultyDiscrimination([-0.5, 0.25], [1.25, 0.8])
     bank = CdfItemBank(Normal(), ComposedPredictor(outer, inner))
     wrapped = GuessAndSlipItemBank([0.2, 0.1], [0.1, 0.05], bank)
-    ir = ItemResponse(LogItemBank(OneDimensionItemBankAdapter(wrapped)), 2)
+    ir = ItemResponse(LogItemBank(wrapped), 2)
     changed = reparameterize(SlopeIntercept, ir)
-    converted = changed.item_bank.inner.inner_bank
+    converted = changed.item_bank.inner
     @test changed.index == ir.index
     @test converted.guesses === wrapped.guesses
     @test converted.slips === wrapped.slips
@@ -108,7 +108,7 @@ end
     # A one-row matrix still accepts a vector-valued ability.
     mirt = CdfItemBank(Logistic(), DifficultyDiscrimination([0.5], ones(1, 1)))
     @test domdims(mirt) == 1
-    @test resp(ItemResponse(OneDimensionItemBankAdapter(mirt), 1), 0.5) == 0.5
+    @test resp(ItemResponse(mirt, 1), [0.5]) == 0.5
 end
 
 @testset "MIRT projection and descriptions" begin
