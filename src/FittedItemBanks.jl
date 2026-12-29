@@ -8,7 +8,7 @@ module FittedItemBanks
 export AbstractItemBank
 export GuessAndSlipItemBank
 export ResponseItemBank, BinaryCdf, CumulativeCdf, Softmax
-export Thresholds, CumulativeScores, NominalPredictor
+export Thresholds, CumulativeScores, NominalScores
 export ScoreType, ScalarScore, VectorScore
 export CdfItemBank, DifficultyDiscrimination, SlopeIntercept
 export LinearProjection, ComposedPredictor
@@ -506,6 +506,7 @@ include("./bspline.jl")
 include("./sampled_items.jl")
 include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
+include("./category_domains.jl")
 include("./guess_slip_items.jl")
 include("./reparameterize.jl")
 include("./porcelain.jl")

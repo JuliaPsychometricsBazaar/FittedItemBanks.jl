@@ -103,13 +103,14 @@ end
             cuts in ([[-0.4, 0.6], [0.0, -0.5, 0.2]], [0.1 0.0; -0.3 -0.5; 0.1 0.2])
         old = GPCMItemBank(a, cuts)
         @test old isa NominalItemBank
-        @test old.predictor isa NominalPredictor
+        @test old.predictor.outer isa NominalScores
+        @test old.predictor.inner isa LinearProjection
         @test old.response_function isa Softmax
         ts = Thresholds(old)
         @test ts.thresholds[2] ≈ [1.0, -1.6]
         new = GPCMItemBank(ComposedPredictor(ts, LinearProjection(old.discriminations)))
         for i in eachindex(old), x in (-1000.0, -0.3, 0.0, 1.0, 1000.0)
-            θ = domdims(old) == 1 ? [x] : [x, -0.3x]
+            θ = a isa AbstractVector ? x : [x, -0.3x]
             ir, converted = ItemResponse(old, i), ItemResponse(new, i)
             @test responses(ir) == responses(converted)
             @test resp_vec(ir, θ) ≈ resp_vec(converted, θ)

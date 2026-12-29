@@ -54,10 +54,108 @@ end
     for x in (-1000.0, 1000.0)
         for (item, expected) in ((1, fill(1 / 3, 3)), (2, [1.0]))
             ir = ItemResponse(bank, item)
-            @test resp_vec(ir, [x]) ≈ expected
+            @test resp_vec(ir, x) ≈ expected
             for (j, outcome) in enumerate(responses(ir))
-                @test resp(ir, outcome, [x]) ≈ expected[j]
+                @test resp(ir, outcome, x) ≈ expected[j]
             end
         end
     end
+end
+
+@testset "nominal scores and projection" begin
+    ranks = [[2, -1, 0], [1, 3]]
+    cuts = [[0.5, 1.0, -0.5], [0.1, 0.3]]
+    a = [1.5, -0.75]
+    scores = NominalScores(ranks, cuts)
+    @test ScoreType(scores) isa VectorScore
+    @test DomainType(scores) isa OneDimContinuousDomain
+    @test scores(1, 2.0) == [5, -3, 0]
+    @test item_params(scores, 2) == (; ranks = ranks[2], cut_points = cuts[2])
+    @test_throws DimensionMismatch NominalScores(ranks, cuts[1:1])
+    @test_throws DimensionMismatch NominalScores([[1, 2]], [[0.0]])
+    @test_throws DimensionMismatch NominalScores([Int[]], [Float64[]])
+    @test_throws DimensionMismatch NominalItemBank(ranks, [1.0], cuts)
+    @test_throws ArgumentError ComposedPredictor(scores, scores)
+
+    scalar = NominalItemBank(ranks, a, cuts)
+    @test scalar === ResponseItemBank(Softmax(), ComposedPredictor(scores, LinearProjection(a)))
+    @test item_params(scalar, 2) == (; ranks = ranks[2], discrimination = a[2], cut_points = cuts[2])
+    @test scalar.discriminations === a
+    @test_throws MethodError resp_vec(ItemResponse(scalar, 1), [1.0, 0.0, 2.0])
+    @test scalar.ranks === ranks
+    @test scalar.cut_points === cuts
+    for build in ((weights, cuts) -> NominalItemBank(ranks, weights, cuts), GPCMItemBank)
+        bank = build(a, cuts)
+        row = build(reshape(a, 1, :), cuts)
+        @test DomainType(bank) isa OneDimContinuousDomain
+        @test DomainType(row) isa VectorContinuousDomain
+        @test domdims(bank) == 0
+        @test domdims(row) == 1
+        for i in eachindex(bank)
+            ir, row_ir = ItemResponse(bank, i), ItemResponse(row, i)
+            @test responses(ir) == responses(row_ir)
+            @test item_params(row, i).discrimination == [a[i]]
+            for θ in (-1000.0, -0.5, 0.0, 0.5, 1000.0)
+                @test resp_vec(ir, θ) ≈ resp_vec(row_ir, [θ])
+                @test log_resp_vec(ir)(θ) ≈ log_resp_vec(row_ir, [θ])
+                @test log_resp_vec(ir, θ) ≈ log_resp_vec(row_ir)([θ])
+            end
+            lo, hi = item_bank_domain(bank; items = [i], thresh = 0.05)
+            row_lo, row_hi = item_bank_domain(row; items = [i], thresh = 0.05)
+            @test (lo, hi) == (only(row_lo), only(row_hi))
+            @test maximum(resp_vec(ir, lo)) >= 0.95 - 1e-12
+            @test maximum(resp_vec(ir, hi)) >= 0.95 - 1e-12
+        end
+    end
+    copied = FittedItemBanks.subset(scalar, [2, 1])
+    viewed = FittedItemBanks.subset_view(scalar, [2, 1])
+    a[2] += 1
+    cuts[2][1] += 1
+    ranks[2][1] += 1
+    @test item_params(viewed, 1) == item_params(scalar, 2)
+    @test item_params(copied, 1) == (; ranks = [1, 3], discrimination = -0.75, cut_points = [0.1, 0.3])
+end
+
+@testset "nominal endpoint probabilities" begin
+    ranks = [[2, -1, 2, 0]]
+    cuts = [[0.0, 0.2, log(3) / 2, 0.5]]
+    low, high = [0.0, 1.0, 0.0, 0.0], [0.25, 0.0, 0.75, 0.0]
+    for a in (2.0, -2.0, 0.0)
+        ir = ItemResponse(NominalItemBank(ranks, [a], cuts), 1)
+        left = FittedItemBanks.minabilresp(ir)
+        right = FittedItemBanks.maxabilresp(ir)
+        @test left ≈ resp_vec(ir, -1000.0)
+        @test right ≈ resp_vec(ir, 1000.0)
+        if iszero(a)
+            @test left == right == resp_vec(ir, 0.0)
+            @test item_bank_domain(ir.item_bank) == (-Inf, Inf)
+        else
+            @test left ≈ (a > 0 ? low : high)
+            @test right ≈ (a > 0 ? high : low)
+        end
+    end
+    tied = NominalItemBank([[1, 1]], Float32[2], [Float32[0, 1]])
+    ir = ItemResponse(tied, 1)
+    @test eltype(FittedItemBanks.maxabilresp(ir)) === Float32
+    @test FittedItemBanks.minabilresp(ir) == FittedItemBanks.maxabilresp(ir)
+    @test item_bank_domain(tied) == (-Inf, Inf)
+end
+
+@testset "nonlinear nominal projection" begin
+    scores = NominalScores([[1, 3, 2]], [[0.25, -0.5, 0.1]])
+    scalar = ResponseItemBank(Softmax(), scores)
+    curve = MonotonicPolynomial([0.1], [[1.0, 0.0, 0.25]])
+    projection = LinearProjection([-2.0; 0.5;;])
+    p = ComposedPredictor(curve, projection)
+    bank = ResponseItemBank(Softmax(), ComposedPredictor(scores, p))
+    θ = [0.5, 0.25]
+    @test domdims(bank) == 2
+    @test log_resp_vec(ItemResponse(bank, 1))(θ) ≈
+          log_resp_vec(ItemResponse(scalar, 1), curve(1, -0.875))
+    lo, hi = item_bank_domain(scalar)
+    left, right = item_bank_domain(bank)
+    @test curve(1, -2left[1]) ≈ hi
+    @test curve(1, -2right[1]) ≈ lo
+    @test curve(1, 0.5left[2]) ≈ lo
+    @test curve(1, 0.5right[2]) ≈ hi
 end

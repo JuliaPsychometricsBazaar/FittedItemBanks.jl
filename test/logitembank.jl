@@ -52,10 +52,8 @@ using BSplines
     append!(fixtures, (
         ("nominal", nominal, vector_abilities),
         ("GPCM", gpcm, vector_abilities),
-        ("adapted nominal", OneDimensionItemBankAdapter(
-            NominalItemBank(ranks, slopes, cuts)), scalar_abilities),
-        ("adapted GPCM", OneDimensionItemBankAdapter(
-            GPCMItemBank(slopes, cuts)), scalar_abilities),
+        ("scalar nominal", NominalItemBank(ranks, slopes, cuts), scalar_abilities),
+        ("scalar GPCM", GPCMItemBank(slopes, cuts), scalar_abilities),
         ("adapted MIRT", OneDimensionItemBankAdapter(
             ItemBankMirt2PL(difficulties, reshape(slopes, 1, :))), scalar_abilities),
         ("monopoly", MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,

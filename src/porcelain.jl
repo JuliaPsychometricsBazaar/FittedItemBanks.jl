@@ -121,12 +121,8 @@ function constructor(::SimpleItemBankSpec{
     ItemBankMirt4PL
 end
 function constructor(::SimpleItemBankSpec{
-        StdModel2PL, VectorContinuousDomain, MultinomialResponse})
+        StdModel2PL, <:ContinuousDomain, MultinomialResponse})
     ItemBankGPCM
-end
-function constructor(::SimpleItemBankSpec{
-        StdModel2PL, OneDimContinuousDomain, MultinomialResponse})
-    (args...; kwargs...) -> OneDimensionItemBankAdapter(ItemBankGPCM(args...; kwargs...))
 end
 
 function ItemBank(spec::SimpleItemBankSpec, args...; kwargs...)

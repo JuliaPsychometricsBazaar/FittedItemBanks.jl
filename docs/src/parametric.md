@@ -209,6 +209,37 @@ partial_credit = GPCMItemBank(nonlinear_steps)
 [resp_vec(ItemResponse(model, 1), [0.5, -0.75]) for model in (graded, partial_credit)]
 ```
 
+### Nominal responses
+
+[`NominalScores`](@ref) takes a scalar score `z` and returns one logit
+`rank[k] * (z + cut_point[k])` per category. [`NominalItemBank`](@ref)
+combines this transformation with a linear projection and softmax.
+
+```@example predictors
+ranks = [[2, -1, 0], [1, 3]]
+cuts = [[0.5, 1.0, -0.5], [0.1, 0.3]]
+a = [1.5, -0.75]
+nominal = NominalItemBank(ranks, a, cuts)
+categories = NominalScores(ranks, cuts)
+linear = ComposedPredictor(categories, LinearProjection(a))
+@assert nominal === ResponseItemBank(Softmax(), linear)
+resp_vec(ItemResponse(nominal, 1), 0.5)
+```
+
+The same category transformation can follow the multidimensional polynomial
+predictor `scores` from above. Its output determines the input to each item's
+category logits.
+
+```@example predictors
+nonlinear = ResponseItemBank(Softmax(), ComposedPredictor(categories, scores))
+resp_vec(ItemResponse(nonlinear, 1), [0.5, -0.75])
+```
+
+For scalar linear models the endpoint probabilities depend on the extreme
+ranks. A negative discrimination reverses the endpoints. Categories tied
+at an extreme rank share the limiting probability according to their logit
+offsets. A zero discrimination makes probabilities constant.
+
 ### Converting category cut points to steps
 
 `GPCMItemBank(discriminations, cut_points)` retains the nominal model's
@@ -221,12 +252,13 @@ conversion for nominal banks with ranks `1:K`.
 legacy = GPCMItemBank([1.5], [[0.0, -0.5, 0.2]])
 converted = GPCMItemBank(ComposedPredictor(Thresholds(legacy),
     LinearProjection(legacy.discriminations)))
-@assert resp_vec(ItemResponse(legacy, 1), [0.3]) ≈ resp_vec(ItemResponse(converted, 1), [0.3])
+@assert resp_vec(ItemResponse(legacy, 1), 0.3) ≈ resp_vec(ItemResponse(converted, 1), 0.3)
 Thresholds(legacy).thresholds
 ```
 
-The original constructor uses vector abilities even with a single dimension.
-The example preserves that convention by using the stored discrimination matrix.
+Both `NominalItemBank` and the two-argument `GPCMItemBank` now interpret a
+vector of discriminations as one coefficient per item for scalar abilities.
+Use a one-row matrix for vector abilities of length one.
 
 ```@autodocs
 Modules = [FittedItemBanks]
