@@ -2,6 +2,34 @@ using Distributions: Logistic
 using FittedItemBanks
 using FittedItemBanks: convert_parameter_type, item_params, params_per_item
 
+@testset "4PL asymptotes" begin
+    guesses, slips = [0.2], [0.1]
+    for (name, bank, abilities) in (
+            ("unidimensional", ItemBank4PL([0.0], [1.5], guesses, slips),
+                (-1000.0, 0.0, 1000.0)),
+            ("MIRT", ItemBankMirt4PL([0.0], [1.5; 0.5;;], guesses, slips),
+                ([-1000.0, -1000.0], [0.0, 0.0], [1000.0, 1000.0])))
+        @testset "$name" begin
+            ir = ItemResponse(bank, 1)
+            for (θ, p) in zip(abilities, (0.2, 0.55, 0.9))
+                @test resp(ir, θ) ≈ p
+                @test resp_vec(ir, θ) ≈ [1 - p, p]
+                @test log_resp_vec(ir, θ) ≈ [log1p(-p), log(p)]
+            end
+            @test params_per_item(bank) == 4
+        end
+    end
+
+    mixed = ItemBank4PL([0.0], [1.5], Float32[0.25], [0.1])
+    @test resp(ItemResponse(mixed, 1), 0.0) ≈ 0.575
+
+    for (g, s) in ((0.2, 0.1), (0.2f0, 0.1f0), (big"0.2", big"0.1"), (0.2f0, 0.1))
+        fixed = FittedItemBanks.FixedGuessSlipItemBank(g, s, ItemBank2PL([0.0], [1.5]))
+        @test eltype(fixed.guesses) === eltype(fixed.slips) === promote_type(typeof(g), typeof(s))
+        @test resp(ItemResponse(fixed, 1), 0.0) ≈ (g + (1 - s)) / 2
+    end
+end
+
 @testset "Guess/slip parameter conversion" begin
     inner = CdfItemBank(Logistic(); difficulties = [-0.5, 0.25], discriminations = [1.0, 1.5])
     guesses = [0.2, 0.15]
