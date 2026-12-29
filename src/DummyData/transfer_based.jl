@@ -7,12 +7,27 @@ end
 dummy_guesses(rng, num_questions) = clamp_rand(rng, Normal(0.0, 0.2), num_questions)
 dummy_slips(rng, num_questions) = clamp_rand(rng, Normal(0.0, 0.2), num_questions)
 
+function dummy_predictor(rng::AbstractRNG, ::Type{LinearProjection}, n,
+        dims::Union{Nothing, Integer} = nothing)
+    LinearProjection(dummy_discriminations(rng, n, dims))
+end
+
+function dummy_predictor(rng::AbstractRNG, ::Type{DifficultyDiscrimination}, n,
+        dims::Union{Nothing, Integer} = nothing)
+    DifficultyDiscrimination(dummy_difficulties(rng, n), dummy_discriminations(rng, n, dims))
+end
+
+function dummy_predictor(rng::AbstractRNG, ::Type{SlopeIntercept}, n,
+        dims::Union{Nothing, Integer} = nothing)
+    convert(SlopeIntercept, dummy_predictor(rng, DifficultyDiscrimination, n, dims))
+end
+
 function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank2PL), n)
-    ItemBank2PL(dummy_difficulties(rng, n), dummy_discriminations(rng, n, nothing))
+    CdfItemBank(std_logistic, dummy_predictor(rng, DifficultyDiscrimination, n))
 end
 
 function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt2PL), n, dims::Integer)
-    ItemBankMirt2PL(dummy_difficulties(rng, n), dummy_discriminations(rng, n, dims))
+    CdfItemBank(std_logistic, dummy_predictor(rng, DifficultyDiscrimination, n, dims))
 end
 
 function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank3PL), n)

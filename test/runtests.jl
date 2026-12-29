@@ -21,6 +21,7 @@ end
 end
 
 @testset "basic" begin
+    include("./dummy_predictors.jl")
     include("./basic.jl")
 end
 

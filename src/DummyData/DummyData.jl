@@ -8,7 +8,9 @@ using BSplines
 import ..ItemBank2PL, ..ItemBank3PL, ..ItemBank4PL
 import ..ItemBankMirt2PL, ..ItemBankMirt3PL, ..ItemBankMirt4PL
 import ..DomainType, ..OneDimContinuousDomain, ..domdims
-import ..GuessAndSlipItemBank
+import ..GuessAndSlipItemBank, ..CdfItemBank, ..ResponseItemBank, ..Softmax, ..std_logistic
+import ..DifficultyDiscrimination, ..SlopeIntercept, ..LinearProjection, ..ComposedPredictor
+import ..Thresholds, ..NominalScores, ..MonotonicPolynomial, ..BSplinePredictor
 import ..ItemResponse, ..resp
 import ..MonopolyItemBank, ..BSplineItemBank
 import ..GRMItemBank, ..GPCMItemBank, ..NominalItemBank
@@ -16,7 +18,7 @@ import ..DichotomousPointsItemBank, ..DichotomousSmoothedItemBank, ..KernelSmoot
 import ..gauss_kern, ..gridify
 import ..FittedItemBanks: FittedItemBanks
 
-export dummy_item_bank, convert_dummy_item_bank, dummy_full
+export dummy_predictor, dummy_item_bank, convert_dummy_item_bank, dummy_full
 
 const default_num_questions = 8000
 const default_num_testees = 30
@@ -35,6 +37,21 @@ For example, `dummy_item_bank(ItemBank2PL, 10)` creates ten scalar items and
 """
 function dummy_item_bank(constructor::Union{Type, Function}, args...; kwargs...)
     dummy_item_bank(Random.default_rng(), constructor, args...; kwargs...)
+end
+
+"""
+    dummy_predictor([rng], predictor_type, num_items, args...)
+
+Generate an item-specific predictor. For `DifficultyDiscrimination`,
+`SlopeIntercept` and `LinearProjection`, supply an optional dimension count
+for vector abilities. `MonotonicPolynomial` takes an optional order parameter
+`k` (default 2) and generates degree `2k + 1`. `BSplinePredictor`, `Thresholds`
+and `NominalScores` take only the item count.
+
+Use `ComposedPredictor` to combine predictors with matching item counts.
+"""
+function dummy_predictor(kind::Type, args...)
+    dummy_predictor(Random.default_rng(), kind, args...)
 end
 
 include("./transfer_based.jl")

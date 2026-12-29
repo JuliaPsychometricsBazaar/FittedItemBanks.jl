@@ -1,9 +1,4 @@
-function dummy_item_bank(
-        rng::AbstractRNG,
-        ::Type{MonopolyItemBank},
-        num_items,
-        k
-)
+function dummy_predictor(rng::AbstractRNG, ::Type{MonotonicPolynomial}, num_items, k::Integer = 2)
     omegas = randn(rng, num_items)
     xis = rand(rng, num_items)
     alphas = [rand(rng, k) for _ in 1:num_items]
@@ -20,20 +15,21 @@ function dummy_item_bank(
         push!(items_bs, bs)
     end
 
-    return MonopolyItemBank(items_as, items_xi, items_bs)
+    MonotonicPolynomial(items_as, items_xi, items_bs)
 end
 
-function dummy_item_bank(
-        rng::AbstractRNG,
-        ::Type{BSplineItemBank},
-        num_items
-)
-    bases = [BSplineBasis(4, [-6.0, 6.0])]
-    params = VectorOfVectors{Float64}()
-    for basis in bases
-        push!(params, randn(rng, 4) * 20)
-    end
-    return BSplineItemBank(bases, params)
+function dummy_predictor(rng::AbstractRNG, ::Type{BSplinePredictor}, n)
+    bases = [BSplineBasis(4, [-6.0, 6.0]) for _ in 1:n]
+    params = [randn(rng, length(basis)) .* 20 for basis in bases]
+    BSplinePredictor(bases, params)
+end
+
+function dummy_item_bank(rng::AbstractRNG, ::Type{MonopolyItemBank}, n, k::Integer = 2)
+    CdfItemBank(std_logistic, dummy_predictor(rng, MonotonicPolynomial, n, k))
+end
+
+function dummy_item_bank(rng::AbstractRNG, ::Type{BSplineItemBank}, n)
+    CdfItemBank(std_logistic, dummy_predictor(rng, BSplinePredictor, n))
 end
 
 function convert_dummy_item_bank(
