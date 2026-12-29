@@ -71,7 +71,7 @@ function spec_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
         parts = scalar ? (model,) : (model, "mirt", "$(domdims(bank))d")
         return level == :short ? uppercase(join(parts, " ")) : join(parts, "_")
     end
-    params = uppercasefirst(spelled_out(ppi))
+    params = uppercasefirst(spelled_out(ppi; lang = :en))
     domain = scalar ? "unidimensional" : "$(domdims(bank))-dimensional"
     variant = variant_description(bank.predictor)
     tf_desc = transfer_function_description(bank.distribution)

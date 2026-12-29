@@ -76,7 +76,11 @@ end
     alternate = SlopeInterceptMirtItemBank(bank)
     @test spec_description_short(bank) == "2PL MIRT 2D"
     @test spec_description_slug(alternate) == "2pl_mirt_2d"
-    @test occursin("slope-intercept", spec_description_long(alternate))
+    withenv("LANG" => "C.UTF-8") do
+        description = spec_description_long(alternate)
+        @test startswith(description, "Two parameter")
+        @test occursin("slope-intercept", description)
+    end
     @test spec_description_short(GuessItemBank([0.2], alternate)) == "3PL MIRT 2D"
     for model in (bank, alternate)
         ir = ItemResponse(model, 1)
