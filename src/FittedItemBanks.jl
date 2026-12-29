@@ -13,8 +13,7 @@ export Thresholds, CumulativeScores, NominalPredictor
 export ScoreType, ScalarScore, VectorScore
 export CdfItemBank, DifficultyDiscrimination, SlopeIntercept
 export LinearProjection, ComposedPredictor
-export TransferItemBank, SlopeInterceptTransferItemBank
-export CdfMirtItemBank, SlopeInterceptMirtItemBank
+export reparameterize
 export ItemBank2PL, ItemBank3PL, ItemBank4PL
 export ItemBankMirt2PL, ItemBankMirt3PL, ItemBankMirt4PL
 export NominalItemBank, GPCMItemBank
@@ -505,11 +504,11 @@ include("./thresholds.jl")
 include("./cdf_items.jl")
 include("./monopoly.jl")
 include("./bspline.jl")
-include("./cdf_compat.jl")
 include("./sampled_items.jl")
 include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
 include("./guess_slip_items.jl")
+include("./reparameterize.jl")
 include("./porcelain.jl")
 include("./description.jl")
 include("./DummyData/DummyData.jl")

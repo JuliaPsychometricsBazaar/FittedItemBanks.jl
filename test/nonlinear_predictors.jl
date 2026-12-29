@@ -9,9 +9,9 @@ using FittedItemBanks: subset, subset_view, convert_parameter_type, VectorOfVect
     @test_throws DimensionMismatch MonotonicPolynomial([0.0], [[1.0], [1.0]])
     legacy = MonopolyItemBank(VectorOfVectors(p.as), p.xis, VectorOfVectors(p.bs))
     @test legacy isa CdfItemBank
-    @test legacy.xis === p.xis
-    @test legacy.as == p.as
-    @test legacy.bs == p.bs
+    @test legacy.predictor.xis === p.xis
+    @test legacy.predictor.as == p.as
+    @test legacy.predictor.bs == p.bs
     @test CdfItemBank(Logistic(), p) isa MonopolyItemBank
     for dist in (Logistic(), Normal(0.1, 1.5))
         bank = CdfItemBank(dist, p)
@@ -39,8 +39,8 @@ end
     @test_throws DimensionMismatch BSplinePredictor([basis], [params[1:4]])
     legacy = BSplineItemBank(p.bases, p.params)
     @test legacy isa CdfItemBank
-    @test legacy.bases === p.bases
-    @test legacy.params === p.params
+    @test legacy.predictor.bases === p.bases
+    @test legacy.predictor.params === p.params
     @test CdfItemBank(Logistic(), p) isa BSplineItemBank
     for dist in (Logistic(), Normal())
         bank = CdfItemBank(dist, p)

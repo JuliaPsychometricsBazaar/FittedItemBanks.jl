@@ -67,13 +67,13 @@ variant_description(::SlopeIntercept) = "slope-intercept parameterization"
 function spec_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
     scalar = DomainType(bank) isa OneDimContinuousDomain
     if level != :long
-        model = short_spec_descriptions(ppi, bank.distribution)
+        model = short_spec_descriptions(ppi, bank.response_function.distribution)
         parts = scalar ? (model,) : (model, "mirt", "$(domdims(bank))d")
         return level == :short ? uppercase(join(parts, " ")) : join(parts, "_")
     end
     params = uppercasefirst(spelled_out(ppi; lang = :en))
     domain = scalar ? "unidimensional" : "$(domdims(bank))-dimensional"
     variant = variant_description(bank.predictor)
-    tf_desc = transfer_function_description(bank.distribution)
+    tf_desc = transfer_function_description(bank.response_function.distribution)
     return "$params parameter $domain item bank, $variant, with $tf_desc"
 end

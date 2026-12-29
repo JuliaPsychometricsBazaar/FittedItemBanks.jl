@@ -13,15 +13,15 @@ using BSplines
     fixtures = []
 
     for distribution in (Logistic(), Normal())
-        transfer = TransferItemBank(distribution, difficulties, slopes)
-        mirt = CdfMirtItemBank(distribution, difficulties, mirt_slopes)
+        transfer = CdfItemBank(distribution; difficulties = difficulties, discriminations = slopes)
+        mirt = CdfItemBank(distribution; difficulties = difficulties, discriminations = mirt_slopes)
         append!(fixtures, (
             ("transfer $(typeof(distribution))", transfer, scalar_abilities),
             ("slope-intercept transfer $(typeof(distribution))",
-                SlopeInterceptTransferItemBank(transfer), scalar_abilities),
+                reparameterize(SlopeIntercept, transfer), scalar_abilities),
             ("MIRT $(typeof(distribution))", mirt, vector_abilities),
             ("slope-intercept MIRT $(typeof(distribution))",
-                SlopeInterceptMirtItemBank(mirt), vector_abilities),
+                reparameterize(SlopeIntercept, mirt), vector_abilities),
             ("guess/slip transfer $(typeof(distribution))",
                 GuessAndSlipItemBank(guesses, slips, transfer), scalar_abilities),
             ("guess/slip MIRT $(typeof(distribution))",

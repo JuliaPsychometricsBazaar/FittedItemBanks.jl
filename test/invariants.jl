@@ -18,13 +18,13 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     # dispatch and numerical behavior differ. Keep item parameters asymmetric.
     fixtures = []
     for distribution in (Logistic(), Normal())
-        transfer = TransferItemBank(distribution, difficulties, slopes)
-        mirt = CdfMirtItemBank(distribution, difficulties, mirt_slopes)
+        transfer = CdfItemBank(distribution; difficulties = difficulties, discriminations = slopes)
+        mirt = CdfItemBank(distribution; difficulties = difficulties, discriminations = mirt_slopes)
         for (name, bank, points) in (
                 ("transfer", transfer, scalar_points),
-                ("slope-intercept transfer", SlopeInterceptTransferItemBank(transfer), scalar_points),
+                ("slope-intercept transfer", reparameterize(SlopeIntercept, transfer), scalar_points),
                 ("MIRT", mirt, vector_points),
-                ("slope-intercept MIRT", SlopeInterceptMirtItemBank(mirt), vector_points))
+                ("slope-intercept MIRT", reparameterize(SlopeIntercept, mirt), vector_points))
             push!(fixtures, ("$(typeof(distribution)) $name", bank, points, true))
             push!(fixtures, ("$(typeof(distribution)) guess/slip $name",
                 GuessAndSlipItemBank(guesses, slips, bank), points, true))

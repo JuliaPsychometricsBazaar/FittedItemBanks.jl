@@ -42,9 +42,15 @@ end
 
 """
     CdfItemBank(distribution, predictor)
+    CdfItemBank(distribution; difficulties, discriminations)
+    CdfItemBank(distribution; intercepts, slopes)
 
 Boolean item bank with success probability `cdf(distribution, predictor(i, θ))`
 for item `i` and ability `θ`. The predictor determines the ability domain.
+For a linear predictor, supply exactly one keyword pair. A vector of slopes
+or discriminations selects scalar abilities. A matrix selects vector abilities
+with one column per item. Intercepts are subtracted from the projection.
+
 See [`DifficultyDiscrimination`](@ref), [`SlopeIntercept`](@ref),
 [`MonotonicPolynomial`](@ref) and [`BSplinePredictor`](@ref).
 
@@ -59,15 +65,18 @@ const CdfItemBank{D, P} = ResponseItemBank{BinaryCdf{D}, P}
 
 CdfItemBank(distribution, predictor) = ResponseItemBank(BinaryCdf(distribution), predictor)
 
-# Keep the original constructors and dispatch on each of the four specializations.
-"""Scalar [`CdfItemBank`](@ref) with a [`DifficultyDiscrimination`](@ref) predictor."""
-const TransferItemBank{D, B, A <: AbstractVector} = CdfItemBank{D, DifficultyDiscrimination{B, A}}
-"""Vector [`CdfItemBank`](@ref) with a [`DifficultyDiscrimination`](@ref) predictor."""
-const CdfMirtItemBank{D, B, A <: AbstractMatrix} = CdfItemBank{D, DifficultyDiscrimination{B, A}}
-"""Scalar [`CdfItemBank`](@ref) with a [`SlopeIntercept`](@ref) predictor."""
-const SlopeInterceptTransferItemBank{D, B, A <: AbstractVector} = CdfItemBank{D, SlopeIntercept{B, A}}
-"""Vector [`CdfItemBank`](@ref) with a [`SlopeIntercept`](@ref) predictor."""
-const SlopeInterceptMirtItemBank{D, B, A <: AbstractMatrix} = CdfItemBank{D, SlopeIntercept{B, A}}
+function CdfItemBank(distribution; difficulties = nothing, discriminations = nothing,
+        intercepts = nothing, slopes = nothing)
+    if difficulties !== nothing && discriminations !== nothing &&
+            intercepts === nothing && slopes === nothing
+        return CdfItemBank(distribution, DifficultyDiscrimination(difficulties, discriminations))
+    elseif intercepts !== nothing && slopes !== nothing &&
+            difficulties === nothing && discriminations === nothing
+        return CdfItemBank(distribution, SlopeIntercept(intercepts, slopes))
+    end
+    throw(ArgumentError("supply exactly one pair of keywords, either difficulties and " *
+                        "discriminations or intercepts and slopes"))
+end
 
 const LinearCdfItemBank = CdfItemBank{<:Any, <:LinearPredictor}
 params_per_item(::LinearCdfItemBank) = 2
@@ -75,15 +84,15 @@ params_per_item(::LinearCdfItemBank) = 2
 norm_abil(ir::ItemResponse{<:CdfItemBank}, θ) = ir.item_bank.predictor(ir.index, θ)
 
 function resp(ir::ItemResponse{<:CdfItemBank}, θ)
-    cdf(ir.item_bank.distribution, norm_abil(ir, θ))
+    cdf(ir.item_bank.response_function.distribution, norm_abil(ir, θ))
 end
 
 function cresp(ir::ItemResponse{<:CdfItemBank}, θ)
-    ccdf(ir.item_bank.distribution, norm_abil(ir, θ))
+    ccdf(ir.item_bank.response_function.distribution, norm_abil(ir, θ))
 end
 
 function density(ir::ItemResponse{<:CdfItemBank}, θ)
-    pdf(ir.item_bank.distribution, norm_abil(ir, θ))
+    pdf(ir.item_bank.response_function.distribution, norm_abil(ir, θ))
 end
 
 @inline function resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
@@ -95,7 +104,7 @@ end
     _logcdf_response_pair(r.distribution, score)
 
 function log_resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
-    distribution = ir.item_bank.distribution
+    distribution = ir.item_bank.response_function.distribution
     z = norm_abil(ir, θ)
     outcome ? logcdf(distribution, z) : logccdf(distribution, z)
 end
@@ -104,12 +113,13 @@ log_resp(ir::ItemResponse{<:CdfItemBank}, θ) = log_resp(ir, true, θ)
 
 function item_response_category_uncertain(ir::ItemResponse{<:CdfItemBank}, outcome;
         mass = default_mass, kwargs...)
-    z = quantile(ir.item_bank.distribution, outcome ? 1 - mass : mass)
+    z = quantile(ir.item_bank.response_function.distribution, outcome ? 1 - mass : mass)
     _score_interval(DomainType(ir.item_bank), ir.item_bank.predictor, ir.index, outcome, z;
         kwargs...)
 end
 
-const ScalarLinearCdfItemBank = Union{TransferItemBank, SlopeInterceptTransferItemBank}
+const ScalarLinearCdfItemBank = CdfItemBank{<:Any, <:Union{
+    DifficultyDiscrimination{<:Any, <:AbstractVector}, SlopeIntercept{<:Any, <:AbstractVector}}}
 
 unnorm_abil(ir::ItemResponse{<:ScalarLinearCdfItemBank}, z) =
     _inverse_score(ir.item_bank.predictor, ir.index, z)
@@ -125,7 +135,7 @@ function item_domain(ir::ItemResponse{<:CdfItemBank};
         return item_domain(domain, ir; mass)
     end
     function nearest_point(outcome)
-        z = quantile(ir.item_bank.distribution, outcome ? 1 - mass : mass)
+        z = quantile(ir.item_bank.response_function.distribution, outcome ? 1 - mass : mass)
         p, threshold = _projection_boundary(ir.item_bank.predictor, ir.index, outcome, z)
         a = _item_weight(_weights(p), ir.index)
         c0 = p(ir.index, reference_point)

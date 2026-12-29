@@ -3,7 +3,7 @@ using FittedItemBanks
 using FittedItemBanks: convert_parameter_type, item_params, params_per_item
 
 @testset "Guess/slip parameter conversion" begin
-    inner = TransferItemBank(Logistic(), [-0.5, 0.25], [1.0, 1.5])
+    inner = CdfItemBank(Logistic(); difficulties = [-0.5, 0.25], discriminations = [1.0, 1.5])
     guesses = [0.2, 0.15]
     slips = [0.1, 0.05]
     banks = (
@@ -21,9 +21,9 @@ using FittedItemBanks: convert_parameter_type, item_params, params_per_item
             @test eltype(converted.slips) === T
             @test converted.guesses == T.(bank.guesses)
             @test converted.slips == T.(bank.slips)
-            @test eltype(converted.inner_bank.difficulties) === T
-            @test eltype(converted.inner_bank.discriminations) === T
-            @test converted.inner_bank.distribution isa Logistic{T}
+            @test eltype(converted.inner_bank.predictor.difficulties) === T
+            @test eltype(converted.inner_bank.predictor.discriminations) === T
+            @test converted.inner_bank.response_function.distribution isa Logistic{T}
             @test params_per_item(converted) == params_per_item(bank)
 
             atol = 8 * max(eps(Float64), eps(T))
@@ -40,7 +40,7 @@ using FittedItemBanks: convert_parameter_type, item_params, params_per_item
 end
 
 @testset "Typed guess/slip constructors" begin
-    inner = TransferItemBank(Logistic(), [0.0, 0.5], [1.0, 1.5])
+    inner = CdfItemBank(Logistic(); difficulties = [0.0, 0.5], discriminations = [1.0, 1.5])
     for T in (Float32, BigFloat)
         guesses = T[0.2, 0.15]
         slips = T[0.1, 0.05]

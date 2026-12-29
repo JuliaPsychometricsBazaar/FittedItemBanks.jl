@@ -30,7 +30,8 @@ end
 Predict `θ * a - d` for scalar abilities or `dot(θ, a) - d` for vector
 abilities. The intercept `d` is **subtracted**. Supply slopes as a vector
 for scalar abilities or a matrix with one column per item for MIRT.
-Use `SlopeIntercept(p)` to convert a [`DifficultyDiscrimination`](@ref) predictor.
+Use `convert(SlopeIntercept, p)` to convert a [`DifficultyDiscrimination`](@ref)
+predictor, or [`reparameterize`](@ref) to transform an entire bank.
 """
 struct SlopeIntercept{D <: AbstractVector{<:Number}, A <: AbstractVecOrMat{<:Number}}
     intercepts::D
@@ -96,11 +97,19 @@ end
 _weight_sums(a::AbstractVector) = a
 _weight_sums(a::AbstractMatrix) = vec(sum(a; dims = 1))
 
-function SlopeIntercept(p::DifficultyDiscrimination)
+function Base.convert(::Type{SlopeIntercept}, p::DifficultyDiscrimination)
     SlopeIntercept(p.difficulties .* _weight_sums(p.discriminations), p.discriminations)
 end
-function DifficultyDiscrimination(p::SlopeIntercept)
-    DifficultyDiscrimination(p.intercepts ./ _weight_sums(p.slopes), p.slopes)
+
+function Base.convert(::Type{DifficultyDiscrimination}, p::SlopeIntercept)
+    sums = _weight_sums(p.slopes)
+    i = findfirst(iszero, sums)
+    if i !== nothing
+        reason = iszero(p.intercepts[i]) ? "difficulty is not identifiable" :
+                 "no difficulty can reproduce the intercept"
+        throw(DomainError(sums[i], "item $i has zero slope sum, so $reason"))
+    end
+    DifficultyDiscrimination(p.intercepts ./ sums, p.slopes)
 end
 
 _map_parameters(f, p::DifficultyDiscrimination) =

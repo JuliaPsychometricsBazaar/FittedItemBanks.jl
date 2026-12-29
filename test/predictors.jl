@@ -4,29 +4,26 @@ using FittedItemBanks: subset, subset_view, convert_parameter_type, item_domain
 
 @testset "linear predictors and links" begin
     b = [-0.5, 0.25]
-    for (a, θ, z, domain, dims, classical, si) in (
-            ([1.5, 0.75], 0.75, 0.375, OneDimContinuousDomain(), 0,
-                TransferItemBank, SlopeInterceptTransferItemBank),
-            ([1.5 0.75; 0.1 -0.5], [0.75, -0.25], 0.625, VectorContinuousDomain(), 2,
-                CdfMirtItemBank, SlopeInterceptMirtItemBank))
+    for (a, θ, z, domain, dims) in (
+            ([1.5, 0.75], 0.75, 0.375, OneDimContinuousDomain(), 0),
+            ([1.5 0.75; 0.1 -0.5], [0.75, -0.25], 0.625, VectorContinuousDomain(), 2))
         p = DifficultyDiscrimination(b, a)
-        q = SlopeIntercept(p)
+        q = convert(SlopeIntercept, p)
         @test p(2, θ) ≈ z
         @test q(2, θ) ≈ z
-        @test DifficultyDiscrimination(q).difficulties ≈ b
+        @test convert(DifficultyDiscrimination, q).difficulties ≈ b
         @test item_params(q, 2).slope == item_params(p, 2).discrimination
         for dist in (Logistic(), Normal(0.1, 1.5))
             bank = CdfItemBank(dist, p)
             alternate = CdfItemBank(dist, q)
-            @test bank isa classical
-            @test alternate isa si
-            @test classical(dist, b, a) === bank
-            @test si(dist, q.intercepts, a) === alternate
-            @test si(bank).intercepts ≈ q.intercepts
-            @test classical(alternate).difficulties ≈ b
-            @test bank.discriminations === alternate.slopes === a
-            @test hasproperty(bank, :difficulties)
-            @test hasproperty(alternate, :slopes)
+            @test CdfItemBank(dist; difficulties = b, discriminations = a) === bank
+            @test CdfItemBank(dist; intercepts = q.intercepts, slopes = a) === alternate
+            @test reparameterize(SlopeIntercept, bank).predictor.intercepts ≈ q.intercepts
+            @test reparameterize(DifficultyDiscrimination, alternate).predictor.difficulties ≈ b
+            @test bank.predictor.discriminations === alternate.predictor.slopes === a
+            @test bank.response_function.distribution === dist
+            @test !hasproperty(bank, :difficulties)
+            @test !hasproperty(alternate, :slopes)
             @test all(isapprox.(item_bank_domain(bank), item_bank_domain(alternate)))
             for model in (bank, alternate)
                 @test length(model) == 2
@@ -46,6 +43,52 @@ using FittedItemBanks: subset, subset_view, convert_parameter_type, item_domain
     end
 end
 
+@testset "CDF keyword validation" begin
+    dist = Logistic()
+    b, a = [0.2], [1.5]
+    @test_throws ArgumentError CdfItemBank(dist)
+    @test_throws ArgumentError CdfItemBank(dist; difficulties = b)
+    @test_throws ArgumentError CdfItemBank(dist; slopes = a)
+    @test_throws ArgumentError CdfItemBank(dist; intercepts = b, discriminations = a)
+    @test_throws ArgumentError CdfItemBank(dist; difficulties = b, discriminations = a, slopes = a)
+    @test_throws ArgumentError CdfItemBank(dist; difficulties = b, discriminations = a,
+        intercepts = b, slopes = a)
+    @test_throws DimensionMismatch CdfItemBank(dist; intercepts = b, slopes = ones(1, 2))
+end
+
+@testset "reparameterization" begin
+    for slopes in ([0.0], [1.0; -1.0;;]), intercept in (0.0, 0.25)
+        p = SlopeIntercept([intercept], slopes)
+        @test_throws DomainError convert(DifficultyDiscrimination, p)
+        @test_throws DomainError reparameterize(DifficultyDiscrimination, CdfItemBank(Normal(), p))
+    end
+    # A cancelling slope sum still permits the forward conversion.
+    p = DifficultyDiscrimination([0.25], [1.0; -1.0;;])
+    @test convert(SlopeIntercept, p).intercepts == [0.0]
+    @test convert(DifficultyDiscrimination, p) === p
+    @test_throws MethodError reparameterize(Float32, p)
+
+    inner = DifficultyDiscrimination([0.25, -0.5], [2.0 0.75])
+    outer = DifficultyDiscrimination([-0.5, 0.25], [1.25, 0.8])
+    bank = CdfItemBank(Normal(), ComposedPredictor(outer, inner))
+    wrapped = GuessAndSlipItemBank([0.2, 0.1], [0.1, 0.05], bank)
+    ir = ItemResponse(LogItemBank(OneDimensionItemBankAdapter(wrapped)), 2)
+    changed = reparameterize(SlopeIntercept, ir)
+    converted = changed.item_bank.inner.inner_bank
+    @test changed.index == ir.index
+    @test converted.guesses === wrapped.guesses
+    @test converted.slips === wrapped.slips
+    @test converted.inner_bank.response_function === bank.response_function
+    @test converted.inner_bank.predictor.outer isa SlopeIntercept
+    @test converted.inner_bank.predictor.inner isa SlopeIntercept
+    @test reparameterize(SlopeIntercept, changed) === changed
+    restored = reparameterize(DifficultyDiscrimination, changed)
+    for θ in (-10.0, 0.0, 0.75, 10.0)
+        @test log_resp_vec(changed, θ) ≈ log_resp_vec(ir, θ)
+        @test log_resp_vec(restored, θ) ≈ log_resp_vec(ir, θ)
+    end
+end
+
 @testset "predictor storage and views" begin
     for form in (DifficultyDiscrimination, SlopeIntercept)
         @test_throws DimensionMismatch form([0.0], [1.0, 2.0])
@@ -62,9 +105,6 @@ end
             @test item_params(copied, 1) != item_params(bank, 2)
         end
     end
-    dist = Logistic()
-    @test TransferItemBank{typeof(dist), Vector{Float64}}(dist, [0], [1]) isa TransferItemBank
-    @test SlopeInterceptTransferItemBank{typeof(dist)}(dist, [0.0], [1.0]) isa SlopeInterceptTransferItemBank
     # A one-row matrix still accepts a vector-valued ability.
     mirt = CdfItemBank(Logistic(), DifficultyDiscrimination([0.5], ones(1, 1)))
     @test domdims(mirt) == 1
@@ -73,7 +113,7 @@ end
 
 @testset "MIRT projection and descriptions" begin
     bank = ItemBankMirt2PL([0.5], [2.0; 1.0;;])
-    alternate = SlopeInterceptMirtItemBank(bank)
+    alternate = reparameterize(SlopeIntercept, bank)
     @test spec_description_short(bank) == "2PL MIRT 2D"
     @test spec_description_slug(alternate) == "2pl_mirt_2d"
     withenv("LANG" => "C.UTF-8") do

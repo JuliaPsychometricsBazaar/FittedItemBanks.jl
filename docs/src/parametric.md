@@ -32,29 +32,47 @@ probit_bank = CdfItemBank(Normal(), p)
     probit = resp(ItemResponse(probit_bank, 1), θ))
 ```
 
-Changing the CDF generally changes the probabilities. Changing the
-parameterisation can preserve them. In this example the scalar difficulty
+For linear predictors, supply exactly one of the two keyword pairs below.
+A vector of coefficients selects scalar abilities. A matrix selects vector
+abilities, with one column per item, even if the matrix has only one row.
+
+| Previous constructor | Replacement |
+|---|---|
+| `TransferItemBank(dist, b, a)` or `CdfMirtItemBank(dist, b, a)` | `CdfItemBank(dist; difficulties=b, discriminations=a)` |
+| `SlopeInterceptTransferItemBank(dist, d, a)` or `SlopeInterceptMirtItemBank(dist, d, a)` | `CdfItemBank(dist; intercepts=d, slopes=a)` |
+
+These four previous names have been removed. Read parameter arrays from
+`bank.predictor`, for example `bank.predictor.difficulties`. The distribution
+is available as `bank.response_function.distribution`.
+
+### Changing parameterisation
+
+Use `convert` for one linear predictor. In this example the scalar difficulty
 `b` shifts **both** coordinates, so the subtracted intercept is
 `b * sum(a)`, where `a` is the item's discrimination column.
 
 ```@example predictors
 multidimensional = DifficultyDiscrimination([0.5], [2.0; 1.0;;])
-equivalent = SlopeIntercept(multidimensional)
+equivalent = convert(SlopeIntercept, multidimensional)
 ability = [1.0, -0.5]
 @assert multidimensional(1, ability) ≈ equivalent(1, ability)
 (intercept = equivalent.intercepts[1], score = equivalent(1, ability))
 ```
 
-The reverse conversion requires a nonzero slope sum. A one-row matrix
-still describes a vector-valued ability. Use a vector of coefficients for
-scalar abilities. The old names remain available as constructors and type
-aliases, and existing access such as `bank.difficulties` refers to the same
-array as `bank.predictor.difficulties`.
+Use [`reparameterize`](@ref) to change all linear predictors in a composition.
+It preserves the response function and wrappers, including guess and slip.
 
-| Predictor | Vector of coefficients | Matrix of coefficients |
-|---|---|---|
-| `DifficultyDiscrimination` | `TransferItemBank` | `CdfMirtItemBank` |
-| `SlopeIntercept` | `SlopeInterceptTransferItemBank` | `SlopeInterceptMirtItemBank` |
+```@example predictors
+base = CdfItemBank(Normal(); difficulties=[0.5], discriminations=[2.0; 1.0;;])
+wrapped = GuessAndSlipItemBank([0.1], [0.05], base)
+changed = reparameterize(SlopeIntercept, wrapped)
+@assert resp_vec(ItemResponse(wrapped, 1), ability) ≈ resp_vec(ItemResponse(changed, 1), ability)
+item_params(changed, 1)
+```
+
+The reverse conversion to `DifficultyDiscrimination` throws a `DomainError`
+if any item's slopes sum to zero. A zero intercept then fits every difficulty,
+while a nonzero intercept cannot be represented.
 
 ### Nonlinear scores
 
@@ -134,7 +152,7 @@ predictors' range calculations do not apply automatically to a custom predictor.
 
 ```@autodocs
 Modules = [FittedItemBanks]
-Pages   = ["cdf_items.jl", "predictors.jl", "monopoly.jl", "bspline.jl", "composed_predictors.jl"]
+Pages   = ["cdf_items.jl", "predictors.jl", "reparameterize.jl", "monopoly.jl", "bspline.jl", "composed_predictors.jl"]
 ```
 
 ## Categorical response functions

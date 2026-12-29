@@ -4,9 +4,9 @@ using FittedItemBanks, Test, Distributions, ForwardDiff
     for T in (Float32, Float64, BigFloat), dist in (Logistic(T(0), T(1)),
             Logistic(T(3), T(2)), Normal(T(2), T(3)), Gamma(T(2), T(3)))
         T == BigFloat && dist isa Gamma && continue # Upstream logccdf has no BigFloat method.
-        banks = T == Float64 ? (TransferItemBank(dist, T[0], T[1]),
-            SlopeInterceptTransferItemBank(dist, T[0], T[1])) :
-            (TransferItemBank(dist, T[0], T[1]),)
+        banks = T == Float64 ? (CdfItemBank(dist; difficulties = T[0], discriminations = T[1]),
+            CdfItemBank(dist; intercepts = T[0], slopes = T[1])) :
+            (CdfItemBank(dist; difficulties = T[0], discriminations = T[1]),)
         for bank in banks
             for (g,s) in ((T(0),T(0)),(T(.2),T(.1)),(T(1),T(0)),(T(0),T(1)))
                 ir = ItemResponse(GuessAndSlipItemBank([g], [s], bank), 1)
@@ -42,7 +42,7 @@ end
     end
     for g in (0., 0.25, 0.5), s in (0., 0.25, 0.5)
         ir = ItemResponse(GuessAndSlipItemBank([g], [s],
-            TransferItemBank(Logistic(), [0.], [1.])), 1)
+            CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.])), 1)
         evaluate = log_resp_vec(ir)
         for x in (-700., -40., -1., 0., 1., 40., 700.), k in 1:2
             p = resp_vec(ir, x)[k]
@@ -56,7 +56,7 @@ end
 end
 
 @testset "log tails and midpoint derivatives" begin
-    ir = ItemResponse(TransferItemBank(Logistic(), [0.], [1.]), 1)
+    ir = ItemResponse(CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.]), 1)
     for x in (-1000.,-700.,-40.,-0.1,-0.,0.,0.1,40.,700.,1000.)
         setprecision(256) do
             expected = [-log1p(exp(BigFloat(x))), -log1p(exp(-BigFloat(x)))]
@@ -70,15 +70,15 @@ end
     @test all(isnan, log_resp_vec(ir, NaN))
     @test_throws BoundsError log_resp_vec(ItemResponse(ir.item_bank,2),0.)
     for T in (Float32, Float64), U in (Float32, Float64), x in U[-40,0,40]
-        mixed = ItemResponse(TransferItemBank(Logistic(T(3),T(2)), T[0],T[1]),1)
+        mixed = ItemResponse(CdfItemBank(Logistic(T(3),T(2)); difficulties = T[0], discriminations = T[1]),1)
         @test log_resp_vec(mixed,x) ≈ [log_resp(mixed,false,x), log_resp(mixed,true,x)]
     end
 end
 
 @testset "MIRT log pairs share distribution dispatch" begin
     for dist in (Logistic(2., 3.), Normal(2., 3.))
-        base = CdfMirtItemBank(dist, [0.], ones(1, 1))
-        for bank in (base, SlopeInterceptMirtItemBank(base)), x in (-1000., -40., 0., 40., 1000.)
+        base = CdfItemBank(dist; difficulties = [0.], discriminations = ones(1, 1))
+        for bank in (base, reparameterize(SlopeIntercept, base)), x in (-1000., -40., 0., 40., 1000.)
             ir = ItemResponse(bank, 1)
             @test log_resp_vec(ir, [x]) ≈ [log_resp(ir, false, [x]), log_resp(ir, true, [x])]
         end
@@ -86,7 +86,7 @@ end
 end
 
 @testset "reusable log evaluators" begin
-    bank = GuessAndSlipItemBank([0.2], [0.1], TransferItemBank(Logistic(), [0.], [1.]))
+    bank = GuessAndSlipItemBank([0.2], [0.1], CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.]))
     ir = ItemResponse(bank,1)
     evaluate = log_resp_vec(ir)
     @test ForwardDiff.derivative(x -> evaluate(x)[1], 0.) ≈
@@ -94,6 +94,6 @@ end
     bank.guesses[1] = 0.3
     @test log_resp_vec(ir)(0.) ≈ log_resp_vec(ir,0.)
     # Uncustomized banks retain the ordinary log-response dispatch.
-    fallback = ItemResponse(SlopeInterceptTransferItemBank(Logistic(),[0.],[1.]),1)
+    fallback = ItemResponse(CdfItemBank(Logistic(); intercepts = [0.], slopes = [1.]),1)
     @test log_resp_vec(fallback)(0.) == log_resp_vec(fallback,0.)
 end
