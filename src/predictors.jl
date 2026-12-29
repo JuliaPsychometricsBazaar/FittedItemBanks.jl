@@ -120,7 +120,10 @@ function _score_interval(::OneDimContinuousDomain, p, i, outcome, z)
     outcome ? (t..Inf) : (-Inf..t)
 end
 
+_projection_boundary(p, i, outcome, z) = (p, z)
+
 function _score_interval(::VectorContinuousDomain, p, i, outcome, z; reference_point)
+    p, z = _projection_boundary(p, i, outcome, z)
     a = _item_weight(_weights(p), i)
     c0 = p(i, reference_point)
     acc = Vector{IntervalUnion}(undef, length(a))

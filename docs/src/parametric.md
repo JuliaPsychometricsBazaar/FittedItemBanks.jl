@@ -75,6 +75,33 @@ For an increasing polynomial, `item_bank_domain` inverts the score at the
 chosen distribution's quantiles. For a spline, it uses the first and last
 knots. Evaluation beyond those knots continues the boundary polynomial pieces.
 
+### Nonlinear curves in multiple dimensions
+
+[`ComposedPredictor`](@ref) applies the inner predictor first. For example,
+[`LinearProjection`](@ref) maps a vector ability to a scalar using the
+weights in the item's column. Each item's polynomial then transforms its
+own projection. Only the final score goes through the CDF.
+
+```@example predictors
+projection = LinearProjection([1.0 -0.5; -2.0 0.75])
+curves = MonotonicPolynomial([0.1, -0.2], [[1.0, 0.0, 0.25], [0.5, 0.0, 1.0]])
+scores = ComposedPredictor(curves, projection)
+bank = CdfItemBank(Logistic(), scores)
+θ = [0.5, -0.75]
+@assert projection(1, θ) == 2.0
+@assert scores(1, θ) ≈ 4.1
+[resp(ItemResponse(bank, i), θ) for i in eachindex(bank)]
+```
+
+The outer predictor can also be a [`BSplinePredictor`](@ref). For a shifted
+projection, use a matrix-valued [`SlopeIntercept`](@ref) as the inner
+predictor. Both components must have the same number of items.
+
+Ability bounds are computed by mapping the scalar curve's boundaries back
+through the projection. For instance, if a spline has knots from `-1` to
+`3` and the projection is `-2θ₁ + 0.5θ₂`, the interval along the first
+axis with `θ₂ = 0` is `[-1.5, 0.5]`.
+
 ### Defining a new predictor
 
 A predictor can also compute a nonlinear score. Define how to evaluate
@@ -104,7 +131,7 @@ predictors' range calculations do not apply automatically to a custom predictor.
 
 ```@autodocs
 Modules = [FittedItemBanks]
-Pages   = ["cdf_items.jl", "predictors.jl", "monopoly.jl", "bspline.jl"]
+Pages   = ["cdf_items.jl", "predictors.jl", "monopoly.jl", "bspline.jl", "composed_predictors.jl"]
 ```
 
 ## Other composable item banks

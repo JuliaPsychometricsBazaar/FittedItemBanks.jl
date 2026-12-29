@@ -141,7 +141,6 @@ function item_response_category_uncertain(ir::ItemResponse{<:CdfItemBank}, outco
 end
 
 const ScalarLinearCdfItemBank = Union{TransferItemBank, SlopeInterceptTransferItemBank}
-const VectorLinearCdfItemBank = Union{CdfMirtItemBank, SlopeInterceptMirtItemBank}
 
 unnorm_abil(ir::ItemResponse{<:ScalarLinearCdfItemBank}, z) =
     _inverse_score(ir.item_bank.predictor, ir.index, z)
@@ -150,17 +149,19 @@ minabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(1.0, 0.0)
 
 # Preserve the direct MIRT item_domain method, which projects the reference
 # point onto the two bounding hyperplanes instead of taking axial slices.
-function item_domain(ir::ItemResponse{<:VectorLinearCdfItemBank};
+function item_domain(ir::ItemResponse{<:CdfItemBank};
         reference_point = nothing, mass = default_mass)
-    if reference_point === nothing
-        return item_domain(VectorContinuousDomain(), ir; mass)
+    domain = DomainType(ir.item_bank)
+    if reference_point === nothing || domain isa OneDimContinuousDomain
+        return item_domain(domain, ir; mass)
     end
-    a = _item_weight(_weights(ir.item_bank.predictor), ir.index)
-    c0 = norm_abil(ir, reference_point)
-    function nearest_point(probability)
-        z = quantile(ir.item_bank.distribution, probability)
-        reference_point .+ ((z - c0) / sum(abs2, a)) .* a
+    function nearest_point(outcome)
+        z = quantile(ir.item_bank.distribution, outcome ? 1 - mass : mass)
+        p, threshold = _projection_boundary(ir.item_bank.predictor, ir.index, outcome, z)
+        a = _item_weight(_weights(p), ir.index)
+        c0 = p(ir.index, reference_point)
+        reference_point .+ ((threshold - c0) / sum(abs2, a)) .* a
     end
-    left, right = nearest_point(mass), nearest_point(1 - mass)
+    left, right = nearest_point(false), nearest_point(true)
     return (min.(left, right), max.(left, right))
 end

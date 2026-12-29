@@ -9,6 +9,7 @@ export AbstractItemBank
 export GuessAndSlipItemBank
 export GuessItemBank, SlipItemBank, FixedGuessItemBank, FixedSlipItemBank
 export CdfItemBank, DifficultyDiscrimination, SlopeIntercept
+export LinearProjection, ComposedPredictor
 export TransferItemBank, SlopeInterceptTransferItemBank
 export CdfMirtItemBank, SlopeInterceptMirtItemBank
 export ItemBank2PL, ItemBank3PL, ItemBank4PL
@@ -495,6 +496,7 @@ function convert_parameter_type end
 include("./adapter.jl")
 include("./logitembank.jl")
 include("./predictors.jl")
+include("./composed_predictors.jl")
 include("./cdf_items.jl")
 include("./monopoly.jl")
 include("./bspline.jl")
