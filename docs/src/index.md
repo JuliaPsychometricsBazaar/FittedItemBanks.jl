@@ -15,7 +15,7 @@ FittedItemBanks
 ## Contents
 
 ```@contents
-Pages = ["interface.md", "parametric.md", "non_parametric.md"]
+Pages = ["dummy_data.md", "interface.md", "parametric.md", "non_parametric.md"]
 Depth = 1
 ```
 

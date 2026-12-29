@@ -1,27 +1,19 @@
-using PrecompileTools: @setup_workload, @compile_workload    # this is a small dependency
+using PrecompileTools: @setup_workload, @compile_workload
 
 @setup_workload begin
-    using Random: AbstractRNG, Xoshiro
+    using Random: Xoshiro
 
-    for spec in iterate_simple_item_bank_specs()
-        args = [Xoshiro(42), spec, 2]
-        if spec.domain isa VectorContinuousDomain
-            push!(args, 2)
-            x = [0.0, 0.0]
-        else
-            x = 0.0
-        end
+    for (model, args) in (
+            (ItemBank2PL, ()), (ItemBank3PL, ()), (ItemBank4PL, ()),
+            (ItemBankMirt2PL, (2,)), (ItemBankMirt3PL, (2,)), (ItemBankMirt4PL, (2,)),
+            (GRMItemBank, ()), (GRMItemBank, (2,)),
+            (GPCMItemBank, ()), (GPCMItemBank, (2,)),
+            (NominalItemBank, ()), (NominalItemBank, (2,)),
+            (MonopolyItemBank, (2,)), (BSplineItemBank, ()))
         @compile_workload begin
-            item_bank = DummyData.dummy_item_bank(args...)
-            resp_vec(ItemResponse(item_bank, 1), x)
+            bank = DummyData.dummy_item_bank(Xoshiro(42), model, 2, args...)
+            θ = DomainType(bank) isa OneDimContinuousDomain ? 0.0 : zeros(domdims(bank))
+            resp_vec(ItemResponse(bank, 1), θ)
         end
-    end
-    @compile_workload begin
-        item_bank = DummyData.dummy_item_bank(MonopolyItemBank, 2, 2)
-        resp_vec(ItemResponse(item_bank, 1), 0.0)
-    end
-    @compile_workload begin
-        item_bank = DummyData.dummy_item_bank(BSplineItemBank, 2)
-        resp_vec(ItemResponse(item_bank, 1), 0.0)
     end
 end

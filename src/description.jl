@@ -31,8 +31,9 @@ function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
             restype = "Unknown response type"
         end
         println(indent_io, "Response type: $restype")
-        if rt isa MultinomialResponse
-            nresp = num_response_categories(obj)
+        if rt isa MultinomialResponse && nitems > 0
+            lo, hi = extrema(i -> num_response_categories(ItemResponse(obj, i)), eachindex(obj))
+            nresp = lo == hi ? string(lo) : "$(lo)–$hi"
             println(indent_io, "Number of response categories: $nresp")
         end
     else
@@ -76,4 +77,18 @@ function spec_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
     variant = variant_description(bank.predictor)
     tf_desc = transfer_function_description(bank.response_function.distribution)
     return "$params parameter $domain item bank, $variant, with $tf_desc"
+end
+
+_category_model(::GradedBank) = ("GRM", "Graded response model")
+_category_model(::PartialCreditBank) = ("GPCM", "Generalized partial credit model")
+_category_model(::NominalScoreBank) = ("Nominal", "Nominal response model")
+
+function spec_description(bank::ProjectedCategoryBank; level = :long)
+    name, description = _category_model(bank)
+    scalar = DomainType(bank) isa OneDimContinuousDomain
+    if level == :long
+        return scalar ? description : "$description with a $(domdims(bank))-dimensional latent trait"
+    end
+    short = scalar ? name : "$name MIRT $(domdims(bank))D"
+    level == :short ? short : lowercase(replace(short, ' ' => '_'))
 end

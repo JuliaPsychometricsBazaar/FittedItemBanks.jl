@@ -37,8 +37,6 @@ export OneDimContinuousDomain, DiscreteIndexableDomain, DiscreteIterableDomain
 
 export ResponseType, BooleanResponse, MultinomialResponse
 
-export SimpleItemBankSpec, StdModel2PL, StdModel3PL, StdModel4PL
-
 export basic_item_bank, replace_basic_item_bank
 
 public guess_slip_indicators, subset, subset_view
@@ -60,7 +58,6 @@ using BSplines
 using BSplines: NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
 using LogExpFunctions
 using LogarithmicNumbers: ULogarithmic
-using ResumableFunctions
 using Polynomials
 using ConstructionBase
 using SpelledOut

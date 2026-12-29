@@ -16,6 +16,7 @@ makedocs(;
     checkdocs=:public,
     pages=[
         "Home" => "index.md",
+        "Generating dummy data" => "dummy_data.md",
         "Reference" => ["interface.md", "parametric.md", "non_parametric.md"]
     ],
 )

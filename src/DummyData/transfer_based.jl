@@ -1,75 +1,38 @@
 dummy_difficulties(rng, num_questions) = rand(rng, std_normal, num_questions)
-dummy_discriminations(rng, num_questions) = abs_rand(rng, Normal(2.0, 0.2), num_questions)
-function dummy_discriminations(rng, dims, num_questions)
-    abs_rand(rng, Normal(2.0, 0.2), dims, num_questions)
+dummy_discriminations(rng, n, ::Nothing) = abs_rand(rng, Normal(2.0, 0.2), n)
+function dummy_discriminations(rng, n, dims::Integer)
+    dims > 0 || throw(ArgumentError("the number of dimensions must be positive"))
+    abs_rand(rng, Normal(2.0, 0.2), dims, n)
 end
 dummy_guesses(rng, num_questions) = clamp_rand(rng, Normal(0.0, 0.2), num_questions)
 dummy_slips(rng, num_questions) = clamp_rand(rng, Normal(0.0, 0.2), num_questions)
 
-function dummy_cut_points(rng, num_questions)
-    cut_points_ragged = VectorOfArrays{Float64, 1}()
-    for _ in 1:num_questions
-        cuts = rand(rng, 2:5)
-        push!(cut_points_ragged, rand(rng, std_normal, cuts))
-    end
-    cut_points_ragged
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank2PL), n)
+    ItemBank2PL(dummy_difficulties(rng, n), dummy_discriminations(rng, n, nothing))
 end
 
-function dummy_item_bank(rng::AbstractRNG,
-        spec::SimpleItemBankSpec{StdModel2PL, OneDimContinuousDomain, BooleanResponse},
-        num_questions)
-    ItemBank(
-        spec,
-        dummy_difficulties(rng, num_questions),
-        dummy_discriminations(rng, num_questions)
-    )
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt2PL), n, dims::Integer)
+    ItemBankMirt2PL(dummy_difficulties(rng, n), dummy_discriminations(rng, n, dims))
 end
 
-function dummy_item_bank(rng::AbstractRNG,
-        spec::SimpleItemBankSpec{StdModel2PL, VectorContinuousDomain, BooleanResponse},
-        num_questions, dims)
-    ItemBank(
-        spec,
-        dummy_difficulties(rng, num_questions),
-        dummy_discriminations(rng, dims, num_questions)
-    )
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank3PL), n)
+    guesses = dummy_guesses(rng, n)
+    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBank2PL, n); guesses)
 end
 
-function dummy_item_bank(rng::AbstractRNG,
-        spec::SimpleItemBankSpec{StdModel2PL, OneDimContinuousDomain, MultinomialResponse},
-        num_questions)
-    ItemBank(
-        spec,
-        dummy_discriminations(rng, num_questions),
-        dummy_cut_points(rng, num_questions)
-    )
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt3PL), n, dims::Integer)
+    guesses = dummy_guesses(rng, n)
+    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBankMirt2PL, n, dims); guesses)
 end
 
-function dummy_item_bank(rng::AbstractRNG,
-        spec::SimpleItemBankSpec{StdModel2PL, VectorContinuousDomain, MultinomialResponse},
-        num_questions, dims)
-    ItemBank(
-        spec,
-        dummy_discriminations(rng, dims, num_questions),
-        dummy_cut_points(rng, num_questions)
-    )
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank4PL), n)
+    guesses, slips = dummy_guesses(rng, n), dummy_slips(rng, n)
+    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBank2PL, n); guesses, slips)
 end
 
-function dummy_item_bank(
-        rng::AbstractRNG, spec::SimpleItemBankSpec{StdModel3PL}, num_questions, rest...)
-    guesses = dummy_guesses(rng, num_questions)
-    base = dummy_item_bank(rng, SimpleItemBankSpec(StdModel2PL(), spec.domain, spec.response),
-        num_questions, rest...)
-    GuessAndSlipItemBank(base; guesses)
-end
-
-function dummy_item_bank(
-        rng::AbstractRNG, spec::SimpleItemBankSpec{StdModel4PL}, num_questions, rest...)
-    guesses = dummy_guesses(rng, num_questions)
-    slips = dummy_slips(rng, num_questions)
-    base = dummy_item_bank(rng, SimpleItemBankSpec(StdModel2PL(), spec.domain, spec.response),
-        num_questions, rest...)
-    GuessAndSlipItemBank(base; guesses, slips)
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt4PL), n, dims::Integer)
+    guesses, slips = dummy_guesses(rng, n), dummy_slips(rng, n)
+    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBankMirt2PL, n, dims); guesses, slips)
 end
 
 function item_bank_to_full_dummy(rng, item_bank, num_testees)
@@ -97,21 +60,15 @@ function mirt_item_bank_to_full_dummy(rng, item_bank, num_testees, dims; squeeze
     (item_bank, abilities, responses)
 end
 
-function dummy_full(rng::AbstractRNG,
-        spec::SimpleItemBankSpec{<:StdModelForm, <:OneDimContinuousDomain};
-        num_questions = default_num_questions,
-        num_testees = default_num_testees)
-    item_bank_to_full_dummy(rng, dummy_item_bank(rng, spec, num_questions), num_testees)
+function dummy_full(rng::AbstractRNG, constructor, args...;
+        num_questions = default_num_questions, num_testees = default_num_testees)
+    bank = dummy_item_bank(rng, constructor, num_questions, args...)
+    if DomainType(bank) isa OneDimContinuousDomain
+        return item_bank_to_full_dummy(rng, bank, num_testees)
+    end
+    mirt_item_bank_to_full_dummy(rng, bank, num_testees, domdims(bank))
 end
 
-function dummy_full(rng::AbstractRNG,
-        spec::SimpleItemBankSpec{<:StdModelForm, <:VectorContinuousDomain},
-        dims; num_questions = default_num_questions,
-        num_testees = default_num_testees)
-    mirt_item_bank_to_full_dummy(
-        rng, dummy_item_bank(rng, spec, num_questions, dims), num_testees, dims)
-end
-
-function dummy_full(spec::SimpleItemBankSpec, args...; kwargs...)
-    dummy_full(Random.default_rng(), spec, args...; kwargs...)
+function dummy_full(constructor::Union{Type, Function}, args...; kwargs...)
+    dummy_full(Random.default_rng(), constructor, args...; kwargs...)
 end
