@@ -43,6 +43,24 @@ const StepPredictor = Union{Thresholds, ComposedPredictor{<:Thresholds}}
 _steps(p::Thresholds) = p
 _steps(p::ComposedPredictor{<:Thresholds}) = p.outer
 
+_linear_steps(thresholds, discriminations) =
+    ComposedPredictor(Thresholds(thresholds), LinearProjection(discriminations))
+
+"""
+    GRMItemBank(steps; distribution = std_logistic)
+    GRMItemBank(; thresholds, discriminations, distribution = std_logistic)
+
+Build a graded response model with strictly increasing thresholds per item.
+The first form is shorthand for `ResponseItemBank(CumulativeCdf(distribution), steps)`.
+The keyword form subtracts score-scale thresholds after projecting the ability
+with [`LinearProjection`](@ref). See also [`GPCMItemBank`](@ref).
+"""
+GRMItemBank(steps::StepPredictor; distribution = std_logistic) =
+    ResponseItemBank(CumulativeCdf(distribution), steps)
+
+GRMItemBank(; thresholds, discriminations, distribution = std_logistic) =
+    GRMItemBank(_linear_steps(thresholds, discriminations); distribution)
+
 function _validate_response(::CumulativeCdf, p)
     p isa StepPredictor || throw(ArgumentError("CumulativeCdf requires a Thresholds predictor"))
     for (i, ts) in pairs(_steps(p).thresholds)

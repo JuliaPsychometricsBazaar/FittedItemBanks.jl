@@ -84,11 +84,14 @@ Base.propertynames(bank::NominalItemBank, private::Bool = false) =
 
 """
     GPCMItemBank(steps)
+    GPCMItemBank(; thresholds, discriminations)
     GPCMItemBank(discriminations, cut_points)
 
 Build the generalized partial credit model from a [`Thresholds`](@ref)
 predictor, optionally composed with a scalar score. This is shorthand for
 `ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))`.
+The keyword form uses the same score-scale thresholds and linear projection
+as [`GRMItemBank`](@ref), allowing the steps to occur in any order.
 
 The two-argument constructor retains the original [`NominalItemBank`](@ref)
 parameterization with one cut point per **category**. Convert such a bank
@@ -107,6 +110,9 @@ with `Thresholds(bank)` to obtain one threshold per **step**.
 """
 GPCMItemBank(steps::StepPredictor) =
     ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))
+
+GPCMItemBank(; thresholds, discriminations) =
+    GPCMItemBank(_linear_steps(thresholds, discriminations))
 
 function GPCMItemBank(discriminations, cut_points::AbstractVector)
     NominalItemBank([1:length(cuts) for cuts in cut_points], discriminations, cut_points)

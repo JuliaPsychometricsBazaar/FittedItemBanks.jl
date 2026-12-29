@@ -168,13 +168,25 @@ allows different category counts across items.
 ```@example predictors
 thresholds = Thresholds([[-1.0, 1.0], [0.25]])
 steps = ComposedPredictor(thresholds, LinearProjection([2.0, 0.5]))
-grm = ResponseItemBank(CumulativeCdf(Logistic()), steps)
+grm = GRMItemBank(steps)
+gpcm = GPCMItemBank(steps)
 logits = ComposedPredictor(CumulativeScores(), steps)
-gpcm = ResponseItemBank(Softmax(), logits)
-@assert gpcm === GPCMItemBank(steps)
+@assert grm === ResponseItemBank(CumulativeCdf(Logistic()), steps)
+@assert gpcm === ResponseItemBank(Softmax(), logits)
 (steps = steps(1, 0.25), logits = logits(1, 0.25),
     graded = resp_vec(ItemResponse(grm, 1), 0.25),
     partial_credit = resp_vec(ItemResponse(gpcm, 1), 0.25))
+```
+
+For linear steps, both constructors accept raw threshold arrays and
+discriminations directly. The GRM defaults to the standard logistic CDF.
+
+```@example predictors
+args = (; thresholds = [[-1.0, 1.0], [0.25]], discriminations = [2.0, 0.5])
+@assert GRMItemBank(; args...).predictor(1, 0.25) == steps(1, 0.25)
+@assert resp_vec(ItemResponse(GPCMItemBank(; args...), 1), 0.25) ≈ resp_vec(ItemResponse(gpcm, 1), 0.25)
+probit_grm = GRMItemBank(; args..., distribution = Normal())
+resp_vec(ItemResponse(probit_grm, 1), 0.25)
 ```
 
 Both banks label responses `1:K`. They interpret the step scores differently.
@@ -192,7 +204,7 @@ The same threshold values now refer to the polynomial's output scale.
 
 ```@example predictors
 nonlinear_steps = ComposedPredictor(thresholds, scores)
-graded = ResponseItemBank(CumulativeCdf(Normal()), nonlinear_steps)
+graded = GRMItemBank(nonlinear_steps; distribution = Normal())
 partial_credit = GPCMItemBank(nonlinear_steps)
 [resp_vec(ItemResponse(model, 1), [0.5, -0.75]) for model in (graded, partial_credit)]
 ```

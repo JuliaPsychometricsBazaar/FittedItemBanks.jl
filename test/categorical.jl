@@ -10,6 +10,7 @@ using ForwardDiff: gradient
     grm = ResponseItemBank(CumulativeCdf(Logistic()), steps)
     logits = ComposedPredictor(CumulativeScores(), steps)
     gpcm = ResponseItemBank(Softmax(), logits)
+    @test GRMItemBank(steps) === grm
     @test GPCMItemBank(steps) === gpcm
     @test steps(1, 0.25) == [1.5, -0.5]
     @test logits(1, 0.25) == [0.0, 1.5, 1.0]
@@ -38,6 +39,7 @@ using ForwardDiff: gradient
     for ts in ([1.0, -1.0], [1.0, 1.0])
         t = Thresholds(ts)
         @test_throws ArgumentError ResponseItemBank(CumulativeCdf(Logistic()), t)
+        @test_throws ArgumentError GRMItemBank(; thresholds = ts, discriminations = [1.0])
         @test sum(resp_vec(ItemResponse(GPCMItemBank(t), 1), 0.0)) ≈ 1
     end
     @test_throws ArgumentError Thresholds(Float64[])
@@ -48,6 +50,34 @@ using ForwardDiff: gradient
     @test_throws ArgumentError ComposedPredictor(CumulativeScores(), projection)
     @test_throws ArgumentError ComposedPredictor(projection, steps)
     @test_throws DimensionMismatch ComposedPredictor(Thresholds([1.0]), projection)
+end
+
+@testset "shared linear steps and nested categorical predictors" begin
+    thresholds = [[-1.0, 1.0], [0.25]]
+    for (discriminations, θ) in (([2.0, 0.5], 0.25), ([2.0 0.5; -1.0 1.0], [0.25, 0.5]))
+        steps = ComposedPredictor(Thresholds(thresholds), LinearProjection(discriminations))
+        @test GRMItemBank(; thresholds, discriminations) === GRMItemBank(steps)
+        @test GPCMItemBank(; thresholds, discriminations) === GPCMItemBank(steps)
+        @test GRMItemBank(; thresholds, discriminations, distribution = Normal()) ===
+              ResponseItemBank(CumulativeCdf(Normal()), steps)
+        @test GRMItemBank(steps; distribution = Normal()) ===
+              ResponseItemBank(CumulativeCdf(Normal()), steps)
+
+        shifted = ComposedPredictor(steps.outer,
+            DifficultyDiscrimination([0.25, -0.75], discriminations))
+        for build in (GRMItemBank, GPCMItemBank)
+            bank = build(shifted)
+            other = reparameterize(SlopeIntercept, bank)
+            converted = build === GRMItemBank ? other.predictor : other.predictor.inner
+            @test converted.outer === steps.outer
+            @test converted.inner isa SlopeIntercept
+            for i in eachindex(bank)
+                @test resp_vec(ItemResponse(bank, i), θ) ≈ resp_vec(ItemResponse(other, i), θ)
+            end
+        end
+    end
+    @test_throws DimensionMismatch GRMItemBank(; thresholds, discriminations = [1.0])
+    @test_throws DimensionMismatch GPCMItemBank(; thresholds, discriminations = [1.0])
 end
 
 @testset "graded response tails" begin
