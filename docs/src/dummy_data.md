@@ -47,7 +47,44 @@ nominal = ResponseItemBank(Softmax(), ComposedPredictor(scores, nonlinear))
 resp_vec(ItemResponse(nominal, 1), θ)
 ```
 
+## Simulating responses
+
+Pass an existing bank to `dummy_full` to simulate independent standard
+normal abilities and a response matrix. The returned bank is the one you
+supplied. You can also pass a constructor and specify `num_questions`.
+Normal draws require a continuous bank. For a discrete grid of probabilities,
+wrap it in a `DichotomousSmoothedItemBank` before calling `dummy_full`.
+
+```@example dummy
+bank, abilities, answers = dummy_full(rng, grm; num_testees = 30)
+binary, traits, correct = dummy_full(rng, ItemBank3PL; num_questions = 10, num_testees = 30)
+@assert bank === grm
+(size(abilities), size(answers), eltype(answers), size(traits), eltype(correct))
+```
+
+Rows of the response matrix are items and columns are testees. Boolean
+responses are `false` or `true`. Categorical responses use each item's own
+integer labels, so items can have different numbers of categories.
+
+Use the two steps separately to compare banks on the same testees or
+supply abilities from your own distribution. For scalar banks, supply a
+vector with one value per testee. For vector banks, supply one column per
+testee, even when there is just one dimension.
+
+```@example dummy
+shared = dummy_abilities(rng, grm, 100)
+graded_answers = dummy_responses(rng, grm, shared)
+credit_answers = dummy_responses(rng, gpcm, shared)
+@assert size(graded_answers) == size(credit_answers) == (10, 100)
+dummy_responses(rng, scalar, [-1.0, 0.0, 1.0])
+```
+
+## Reference
+
 ```@docs
 FittedItemBanks.DummyData.dummy_item_bank
 FittedItemBanks.DummyData.dummy_predictor
+FittedItemBanks.DummyData.dummy_abilities
+FittedItemBanks.DummyData.dummy_responses
+FittedItemBanks.DummyData.dummy_full
 ```

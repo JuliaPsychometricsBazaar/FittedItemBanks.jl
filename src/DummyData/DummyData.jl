@@ -1,24 +1,26 @@
 module DummyData
 
-using Distributions: Normal
+using Distributions: Normal, Categorical
 using Random
 using ArraysOfArrays: VectorOfVectors
 using BSplines
 
 import ..ItemBank2PL, ..ItemBank3PL, ..ItemBank4PL
 import ..ItemBankMirt2PL, ..ItemBankMirt3PL, ..ItemBankMirt4PL
-import ..DomainType, ..OneDimContinuousDomain, ..domdims
+import ..AbstractItemBank, ..DomainType, ..OneDimContinuousDomain, ..VectorContinuousDomain, ..domdims
+import ..ResponseType, ..BooleanResponse, ..MultinomialResponse
 import ..GuessAndSlipItemBank, ..CdfItemBank, ..ResponseItemBank, ..Softmax, ..std_logistic
 import ..DifficultyDiscrimination, ..SlopeIntercept, ..LinearProjection, ..ComposedPredictor
 import ..Thresholds, ..NominalScores, ..MonotonicPolynomial, ..BSplinePredictor
-import ..ItemResponse, ..resp
+import ..ItemResponse, ..resp_vec, ..responses
 import ..MonopolyItemBank, ..BSplineItemBank
 import ..GRMItemBank, ..GPCMItemBank, ..NominalItemBank
 import ..DichotomousPointsItemBank, ..DichotomousSmoothedItemBank, ..KernelSmoother
 import ..gauss_kern, ..gridify
 import ..FittedItemBanks: FittedItemBanks
 
-export dummy_predictor, dummy_item_bank, convert_dummy_item_bank, dummy_full
+export dummy_predictor, dummy_item_bank, convert_dummy_item_bank
+export dummy_abilities, dummy_responses, dummy_full
 
 const default_num_questions = 8000
 const default_num_testees = 30
@@ -57,5 +59,6 @@ end
 include("./transfer_based.jl")
 include("./flexible.jl")
 include("./nominal.jl")
+include("./simulation.jl")
 
 end

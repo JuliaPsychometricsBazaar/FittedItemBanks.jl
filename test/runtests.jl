@@ -25,6 +25,10 @@ end
     include("./basic.jl")
 end
 
+@testset "dummy simulation" begin
+    include("./dummy_simulation.jl")
+end
+
 @testset "categorical response functions" begin
     include("./categorical.jl")
 end
