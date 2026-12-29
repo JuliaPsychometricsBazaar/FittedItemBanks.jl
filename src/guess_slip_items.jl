@@ -224,13 +224,9 @@ end
     )
 end
 
-const SimilarTo2PL = Union{CdfMirtItemBank, TransferItemBank, SlopeInterceptTransferItemBank, SlopeInterceptMirtItemBank}
-
-params_per_item(::SimilarTo2PL) = 2
-
-function params_per_item(item_bank::GuessAndSlipItemBank{<: SimilarTo2PL})
+function params_per_item(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank})
     guesses_zeros, slips_zeros = guess_slip_indicators(item_bank)
-    n = 2
+    n = params_per_item(item_bank.inner_bank)
     if guesses_zeros && slips_zeros
         n
     elseif guesses_zeros || slips_zeros
@@ -240,7 +236,7 @@ function params_per_item(item_bank::GuessAndSlipItemBank{<: SimilarTo2PL})
     end
 end
 
-function spec_description(item_bank::GuessAndSlipItemBank{<: SimilarTo2PL}; level=:long)
+function spec_description(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank}; level=:long)
     ppi = params_per_item(item_bank)
     return spec_description(item_bank.inner_bank; ppi, level)
 end

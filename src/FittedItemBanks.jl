@@ -8,6 +8,7 @@ module FittedItemBanks
 export AbstractItemBank
 export GuessAndSlipItemBank
 export GuessItemBank, SlipItemBank, FixedGuessItemBank, FixedSlipItemBank
+export CdfItemBank, DifficultyDiscrimination, SlopeIntercept
 export TransferItemBank, SlopeInterceptTransferItemBank
 export CdfMirtItemBank, SlopeInterceptMirtItemBank
 export ItemBank2PL, ItemBank3PL, ItemBank4PL
@@ -493,8 +494,9 @@ function convert_parameter_type end
 
 include("./adapter.jl")
 include("./logitembank.jl")
+include("./predictors.jl")
 include("./cdf_items.jl")
-include("./cdf_mirt_items.jl")
+include("./cdf_compat.jl")
 include("./monopoly.jl")
 include("./bspline.jl")
 include("./sampled_items.jl")

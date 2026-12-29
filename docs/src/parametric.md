@@ -11,12 +11,86 @@ Modules = [FittedItemBanks]
 Pages   = ["porcelain.jl"]
 ```
 
-## Composable item banks
+## CDF item banks
+
+A predictor computes a scalar score for each item and ability. The distribution
+turns that score into a probability. For example, we can hold the predictor
+fixed and compare logistic and normal CDFs.
+
+```@example predictors
+using FittedItemBanks
+using FittedItemBanks: Logistic, Normal
+
+p = DifficultyDiscrimination([0.5], [2.0])
+logit_bank = CdfItemBank(Logistic(), p)
+probit_bank = CdfItemBank(Normal(), p)
+θ = 1.0
+(score = p(1, θ), logistic = resp(ItemResponse(logit_bank, 1), θ),
+    probit = resp(ItemResponse(probit_bank, 1), θ))
+```
+
+Changing the CDF generally changes the probabilities. Changing the
+parameterisation can preserve them. In this example the scalar difficulty
+`b` shifts **both** coordinates, so the subtracted intercept is
+`b * sum(a)`, where `a` is the item's discrimination column.
+
+```@example predictors
+multidimensional = DifficultyDiscrimination([0.5], [2.0; 1.0;;])
+equivalent = SlopeIntercept(multidimensional)
+ability = [1.0, -0.5]
+@assert multidimensional(1, ability) ≈ equivalent(1, ability)
+(intercept = equivalent.intercepts[1], score = equivalent(1, ability))
+```
+
+The reverse conversion requires a nonzero slope sum. A one-row matrix
+still describes a vector-valued ability. Use a vector of coefficients for
+scalar abilities. The old names remain available as constructors and type
+aliases, and existing access such as `bank.difficulties` refers to the same
+array as `bank.predictor.difficulties`.
+
+| Predictor | Vector of coefficients | Matrix of coefficients |
+|---|---|---|
+| `DifficultyDiscrimination` | `TransferItemBank` | `CdfMirtItemBank` |
+| `SlopeIntercept` | `SlopeInterceptTransferItemBank` | `SlopeInterceptMirtItemBank` |
+
+### Defining a new predictor
+
+A predictor can also compute a nonlinear score. Define how to evaluate
+`p(i, θ)`, how many items there are, the ability domain and the item parameters.
+The bank supplies the Boolean response methods, including both log tails.
+
+```@example predictors
+struct CubicPredictor
+    centers::Vector{Float64}
+end
+(p::CubicPredictor)(i, θ) = (θ - p.centers[i])^3
+Base.length(p::CubicPredictor) = length(p.centers)
+FittedItemBanks.DomainType(::CubicPredictor) = OneDimContinuousDomain()
+FittedItemBanks.domdims(::CubicPredictor) = 0
+FittedItemBanks.item_params(p::CubicPredictor, i) = (; center = p.centers[i])
+
+base = CdfItemBank(Normal(), CubicPredictor([0.5]))
+wrapped = GuessAndSlipItemBank([0.2], [0.1], base)
+evaluate = log_resp_vec(ItemResponse(wrapped, 1))
+evaluate(0.5)
+```
+
+Implement `subset` and `subset_view` for the predictor to support item selection.
+Estimating an ability range also needs model-specific geometry. For example,
+a polynomial can cross a probability threshold more than once. The linear
+predictors' range calculations do not apply automatically to a custom predictor.
+
+```@autodocs
+Modules = [FittedItemBanks]
+Pages   = ["cdf_items.jl", "predictors.jl"]
+```
+
+## Other composable item banks
 
 The composable item banks allow flexible specification of item banks by
 combining different blocks to build a variety of model parameterisations.
 
 ```@autodocs
 Modules = [FittedItemBanks]
-Pages   = ["cdf_items.jl", "cdf_mirt_items.jl", "guess_slip_items.jl", "nominal_items.jl", "monopoly.jl", "bspline.jl"]
+Pages   = ["guess_slip_items.jl", "nominal_items.jl", "monopoly.jl", "bspline.jl"]
 ```

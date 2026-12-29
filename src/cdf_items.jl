@@ -41,280 +41,125 @@ end
 end
 
 """
+    CdfItemBank(distribution, predictor)
+
+Boolean item bank with success probability `cdf(distribution, predictor(i, θ))`
+for item `i` and ability `θ`. The predictor determines the ability domain.
+See [`DifficultyDiscrimination`](@ref) and [`SlopeIntercept`](@ref).
+
 ```julia
-struct TransferItemBank <: AbstractItemBank
-$(FUNCTIONNAME)(distribution, difficulties, discriminations) -> $(FUNCTIONNAME)
-DomainType(::TransferItemBank) = OneDimContinuousDomain()
-ResponseType(::TransferItemBank) = BooleanResponse()
+using FittedItemBanks, Distributions
+p = DifficultyDiscrimination([0.3, -0.5], [1.2, 0.9])
+logistic = CdfItemBank(Logistic(), p)
+probit = CdfItemBank(Normal(), p)
 ```
-
-This item bank corresponds to a 2 parameter, single dimensional IRT model.
 """
-struct TransferItemBank{DistT <: ContinuousUnivariateDistribution, ParamVecT <: AbstractVector{<:Number}} <: AbstractItemBank
-    distribution::DistT
-    difficulties::ParamVecT
-    discriminations::ParamVecT
+struct CdfItemBank{D <: ContinuousUnivariateDistribution, P} <: AbstractItemBank
+    distribution::D
+    predictor::P
 end
 
-DomainType(::TransferItemBank) = OneDimContinuousDomain()
-ResponseType(::TransferItemBank) = BooleanResponse()
-Base.eltype(::TransferItemBank{_, ParamT}) where {_, ParamT} = ParamT
+# Keep the original constructors and dispatch on each of the four specializations.
+"""Scalar [`CdfItemBank`](@ref) with a [`DifficultyDiscrimination`](@ref) predictor."""
+const TransferItemBank{D, B, A <: AbstractVector} = CdfItemBank{D, DifficultyDiscrimination{B, A}}
+"""Vector [`CdfItemBank`](@ref) with a [`DifficultyDiscrimination`](@ref) predictor."""
+const CdfMirtItemBank{D, B, A <: AbstractMatrix} = CdfItemBank{D, DifficultyDiscrimination{B, A}}
+"""Scalar [`CdfItemBank`](@ref) with a [`SlopeIntercept`](@ref) predictor."""
+const SlopeInterceptTransferItemBank{D, B, A <: AbstractVector} = CdfItemBank{D, SlopeIntercept{B, A}}
+"""Vector [`CdfItemBank`](@ref) with a [`SlopeIntercept`](@ref) predictor."""
+const SlopeInterceptMirtItemBank{D, B, A <: AbstractMatrix} = CdfItemBank{D, SlopeIntercept{B, A}}
 
-function Base.length(item_bank::TransferItemBank)
-    length(item_bank.difficulties)
+const LinearCdfItemBank = CdfItemBank{<:Any, <:LinearPredictor}
+params_per_item(::LinearCdfItemBank) = 2
+
+Base.length(bank::CdfItemBank) = length(bank.predictor)
+DomainType(bank::CdfItemBank) = DomainType(bank.predictor)
+domdims(bank::CdfItemBank) = domdims(bank.predictor)
+ResponseType(::CdfItemBank) = BooleanResponse()
+num_response_categories(::ItemResponse{<:CdfItemBank}) = 2
+item_params(bank::CdfItemBank, i) = item_params(bank.predictor, i)
+
+function subset(bank::CdfItemBank, idxs)
+    CdfItemBank(bank.distribution, subset(bank.predictor, idxs))
 end
 
-function subset(item_bank::TransferItemBank, idxs)
-    TransferItemBank(
-        item_bank.distribution,
-        item_bank.difficulties[idxs],
-        item_bank.discriminations[idxs]
-    )
-end
-@views function subset_view(item_bank::TransferItemBank, idxs)
-    TransferItemBank(
-        item_bank.distribution,
-        item_bank.difficulties[idxs],
-        item_bank.discriminations[idxs]
-    )
+function subset_view(bank::CdfItemBank, idxs)
+    CdfItemBank(bank.distribution, subset_view(bank.predictor, idxs))
 end
 
-domdims(item_bank::TransferItemBank) = 0
-
-function _norm_abil_1d(θ, difficulty, discrimination)
-    (θ - difficulty) * discrimination
+function convert_parameter_type(T::Type, bank::CdfItemBank{D}) where {D}
+    CdfItemBank(convert(constructorof(D){T}, bank.distribution),
+        convert_parameter_type(T, bank.predictor))
 end
 
-function _unnorm_abil_1d(θ, difficulty, discrimination)
-    θ / discrimination + difficulty
-end
+norm_abil(ir::ItemResponse{<:CdfItemBank}, θ) = ir.item_bank.predictor(ir.index, θ)
 
-function norm_abil(ir::ItemResponse{<:TransferItemBank}, θ)
-    _norm_abil_1d(
-        θ, ir.item_bank.difficulties[ir.index], ir.item_bank.discriminations[ir.index])
-end
-
-function unnorm_abil(ir::ItemResponse{<:TransferItemBank}, θ)
-    _unnorm_abil_1d(
-        θ, ir.item_bank.difficulties[ir.index], ir.item_bank.discriminations[ir.index])
-end
-
-@inline function resp_vec(ir::ItemResponse{<:TransferItemBank}, θ)
-    _cdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function item_response_category_uncertain(ir::ItemResponse{<:TransferItemBank}, outcome;
-        mass = default_mass)
-    if outcome
-        lo = unnorm_abil(ir, quantile(ir.item_bank.distribution, 1.0 - mass))
-        return lo..Inf
-    else
-        hi = unnorm_abil(ir, quantile(ir.item_bank.distribution, mass))
-        return -Inf..hi
-    end
-end
-
-function maxabilresp(::ItemResponse{<:TransferItemBank})
-    return SVector(0.0, 1.0)
-end
-
-function minabilresp(::ItemResponse{<:TransferItemBank})
-    return SVector(1.0, 0.0)
-end
-
-@inline function resp(ir::ItemResponse{<:TransferItemBank}, outcome::Bool, θ)
-    if outcome
-        resp(ir, θ)
-    else
-        cresp(ir, θ)
-    end
-end
-
-function resp(ir::ItemResponse{<:TransferItemBank}, θ)
+function resp(ir::ItemResponse{<:CdfItemBank}, θ)
     cdf(ir.item_bank.distribution, norm_abil(ir, θ))
 end
 
-function density(ir::ItemResponse{<:TransferItemBank}, θ)
-    pdf(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function cresp(ir::ItemResponse{<:TransferItemBank}, θ)
+function cresp(ir::ItemResponse{<:CdfItemBank}, θ)
     ccdf(ir.item_bank.distribution, norm_abil(ir, θ))
 end
 
-function item_params(item_bank::TransferItemBank, idx)
-    (; difficulty = item_bank.difficulties[idx],
-        discrimination = item_bank.discriminations[idx])
+function density(ir::ItemResponse{<:CdfItemBank}, θ)
+    pdf(ir.item_bank.distribution, norm_abil(ir, θ))
 end
 
-function convert_parameter_type(T::Type, item_bank::TransferItemBank{DistT}) where {DistT}
-    TransferItemBank(
-        convert(constructorof(DistT){T}, item_bank.distribution),
-        convert(Vector{T}, item_bank.difficulties),
-        convert(Vector{T}, item_bank.discriminations)
-    )
+@inline function resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
+    outcome ? resp(ir, θ) : cresp(ir, θ)
 end
 
-num_response_categories(ir::ItemResponse{<:TransferItemBank}) = 2
+@inline function resp_vec(ir::ItemResponse{<:CdfItemBank}, θ)
+    _cdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
+end
 
-function log_resp_vec(ir::ItemResponse{<:TransferItemBank})
+function log_resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
     distribution = ir.item_bank.distribution
-    difficulty = ir.item_bank.difficulties[ir.index]
-    discrimination = ir.item_bank.discriminations[ir.index]
-    θ -> _logcdf_response_pair(distribution, _norm_abil_1d(θ, difficulty, discrimination))
+    z = norm_abil(ir, θ)
+    outcome ? logcdf(distribution, z) : logccdf(distribution, z)
 end
 
-@inline function log_resp_vec(ir::ItemResponse{<:TransferItemBank}, θ)
+log_resp(ir::ItemResponse{<:CdfItemBank}, θ) = log_resp(ir, true, θ)
+
+@inline function log_resp_vec(ir::ItemResponse{<:CdfItemBank}, θ)
     _logcdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
 end
 
-function log_resp(ir::ItemResponse{<:TransferItemBank}, outcome::Bool, θ)
-    nθ = norm_abil(ir, θ)
-    if outcome
-        logcdf(ir.item_bank.distribution, nθ)
-    else
-        logccdf(ir.item_bank.distribution, nθ)
+function log_resp_vec(ir::ItemResponse{<:CdfItemBank})
+    distribution = ir.item_bank.distribution
+    predict = _prepare_predictor(ir.item_bank.predictor, ir.index)
+    θ -> _logcdf_response_pair(distribution, predict(θ))
+end
+
+function item_response_category_uncertain(ir::ItemResponse{<:LinearCdfItemBank}, outcome;
+        mass = default_mass, kwargs...)
+    z = quantile(ir.item_bank.distribution, outcome ? 1 - mass : mass)
+    _score_interval(DomainType(ir.item_bank), ir.item_bank.predictor, ir.index, outcome, z;
+        kwargs...)
+end
+
+const ScalarLinearCdfItemBank = Union{TransferItemBank, SlopeInterceptTransferItemBank}
+const VectorLinearCdfItemBank = Union{CdfMirtItemBank, SlopeInterceptMirtItemBank}
+
+unnorm_abil(ir::ItemResponse{<:ScalarLinearCdfItemBank}, z) =
+    _inverse_score(ir.item_bank.predictor, ir.index, z)
+maxabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(0.0, 1.0)
+minabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(1.0, 0.0)
+
+# Preserve the direct MIRT item_domain method, which projects the reference
+# point onto the two bounding hyperplanes instead of taking axial slices.
+function item_domain(ir::ItemResponse{<:VectorLinearCdfItemBank};
+        reference_point = nothing, mass = default_mass)
+    if reference_point === nothing
+        return item_domain(VectorContinuousDomain(), ir; mass)
     end
-end
-
-log_resp(ir::ItemResponse{<:TransferItemBank}, θ) = log_resp(ir, true, θ)
-
-"""
-```julia
-struct $(FUNCTIONNAME) <: AbstractItemBank
-$(FUNCTIONNAME)(distribution, difficulties, discriminations) -> $(FUNCTIONNAME)
-DomainType(::$(FUNCTIONNAME)) = OneDimContinuousDomain()
-ResponseType(::$(FUNCTIONNAME)) = BooleanResponse()
-```
-
-This item bank corresponds the slope-intercept form of teh 2 parameter, single
-dimensional IRT model.
-"""
-struct SlopeInterceptTransferItemBank{DistT <: ContinuousUnivariateDistribution} <: AbstractItemBank
-    distribution::DistT
-    intercepts::Vector{Float64}
-    slopes::Vector{Float64}
-end
-
-function SlopeInterceptTransferItemBank(item_bank::TransferItemBank)
-    SlopeInterceptTransferItemBank(
-        item_bank.distribution,
-        item_bank.difficulties .* item_bank.discriminations,
-        item_bank.discriminations
-    )
-end
-
-function TransferItemBank(item_bank::SlopeInterceptTransferItemBank)
-    TransferItemBank(
-        item_bank.distribution,
-        item_bank.intercepts ./ item_bank.slopes,
-        item_bank.slopes
-    )
-end
-
-DomainType(::SlopeInterceptTransferItemBank) = OneDimContinuousDomain()
-ResponseType(::SlopeInterceptTransferItemBank) = BooleanResponse()
-domdims(item_bank::SlopeInterceptTransferItemBank) = 0
-
-function Base.length(item_bank::SlopeInterceptTransferItemBank)
-    length(item_bank.intercepts)
-end
-
-function subset(item_bank::SlopeInterceptTransferItemBank, idxs)
-    SlopeInterceptTransferItemBank(
-        item_bank.distribution,
-        item_bank.intercepts[idxs],
-        item_bank.slopes[idxs]
-    )
-end
-
-@views function subset_view(item_bank::SlopeInterceptTransferItemBank, idxs)
-    SlopeInterceptTransferItemBank(
-        item_bank.distribution,
-        item_bank.intercepts[idxs],
-        item_bank.slopes[idxs]
-    )
-end
-
-function _norm_abil_1d_si(θ, intercept, slope)
-    θ * slope - intercept
-end
-
-function _unnorm_abil_1d_si(θ, intercept, slope)
-    (θ + intercept) / slope
-end
-
-function norm_abil(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    _norm_abil_1d_si(
-        θ, ir.item_bank.intercepts[ir.index], ir.item_bank.slopes[ir.index])
-end
-
-function unnorm_abil(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    _unnorm_abil_1d_si(
-        θ, ir.item_bank.intercepts[ir.index], ir.item_bank.slopes[ir.index])
-end
-
-@inline function resp_vec(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    _cdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function item_response_category_uncertain(ir::ItemResponse{<:SlopeInterceptTransferItemBank},
-        outcome; mass = default_mass)
-    if outcome
-        lo = unnorm_abil(ir, quantile(ir.item_bank.distribution, 1.0 - mass))
-        return lo..Inf
-    else
-        hi = unnorm_abil(ir, quantile(ir.item_bank.distribution, mass))
-        return -Inf..hi
+    a = _item_weight(_weights(ir.item_bank.predictor), ir.index)
+    c0 = norm_abil(ir, reference_point)
+    function nearest_point(probability)
+        z = quantile(ir.item_bank.distribution, probability)
+        reference_point .+ ((z - c0) / sum(abs2, a)) .* a
     end
+    left, right = nearest_point(mass), nearest_point(1 - mass)
+    return (min.(left, right), max.(left, right))
 end
-
-function maxabilresp(::ItemResponse{<:SlopeInterceptTransferItemBank})
-    return SVector(0.0, 1.0)
-end
-
-function minabilresp(::ItemResponse{<:SlopeInterceptTransferItemBank})
-    return SVector(1.0, 0.0)
-end
-
-@inline function resp(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, outcome::Bool, θ)
-    if outcome
-        resp(ir, θ)
-    else
-        cresp(ir, θ)
-    end
-end
-
-function resp(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    cdf(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function density(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    pdf(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function cresp(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    ccdf(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function item_params(item_bank::SlopeInterceptTransferItemBank, idx)
-    (; intercept = item_bank.intercepts[idx],
-       slope = item_bank.slopes[idx])
-end
-
-num_response_categories(ir::ItemResponse{<:SlopeInterceptTransferItemBank}) = 2
-
-@inline function log_resp_vec(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ)
-    _logcdf_response_pair(ir.item_bank.distribution, norm_abil(ir, θ))
-end
-
-function log_resp(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, outcome::Bool, θ)
-    nθ = norm_abil(ir, θ)
-    if outcome
-        logcdf(ir.item_bank.distribution, nθ)
-    else
-        logccdf(ir.item_bank.distribution, nθ)
-    end
-end
-
-log_resp(ir::ItemResponse{<:SlopeInterceptTransferItemBank}, θ) = log_resp(ir, true, θ)

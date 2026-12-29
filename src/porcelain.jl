@@ -14,9 +14,9 @@ logistic single-dimensional IRT model.
 """
 function ItemBank2PL(
         difficulties,
-        discriminations
+        discriminations::AbstractVector
 )
-    TransferItemBank(std_logistic, difficulties, discriminations)
+    CdfItemBank(std_logistic, DifficultyDiscrimination(difficulties, discriminations))
 end
 
 """
@@ -50,9 +50,9 @@ logistic MIRT model.
 """
 function ItemBankMirt2PL(
         difficulties,
-        discriminations
+        discriminations::AbstractMatrix
 )
-    CdfMirtItemBank(std_logistic, difficulties, discriminations)
+    CdfItemBank(std_logistic, DifficultyDiscrimination(difficulties, discriminations))
 end
 
 """

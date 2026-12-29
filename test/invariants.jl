@@ -91,7 +91,8 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
         end
     end
     # Guard against silently omitting a new concrete item-bank family.
-    concrete_types = Set(value for name in names(FittedItemBanks; all=true)
+    # Specialized type aliases share the underlying bank family.
+    concrete_types = Set(Base.typename(value).wrapper for name in names(FittedItemBanks; all=true)
         for value in (getfield(FittedItemBanks, name),)
         if value isa Union{DataType, UnionAll} && value <: AbstractItemBank && !isabstracttype(value))
     tested_types = Set(Base.typename(typeof(bank)).wrapper

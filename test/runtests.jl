@@ -14,6 +14,10 @@ end
     @test all_concrete(FittedItemBanks)
 end
 
+@testset "CDF predictors" begin
+    include("./predictors.jl")
+end
+
 @testset "basic" begin
     include("./basic.jl")
 end
