@@ -23,8 +23,11 @@ using FittedItemBanks: convert_parameter_type, item_params, params_per_item
     mixed = ItemBank4PL([0.0], [1.5], Float32[0.25], [0.1])
     @test resp(ItemResponse(mixed, 1), 0.0) ≈ 0.575
 
-    fixed = FittedItemBanks.FixedGuessSlipItemBank(0.2, 0.1, ItemBank2PL([0.0], [1.5]))
-    @test resp(ItemResponse(fixed, 1), 0.0) ≈ 0.55
+    for (g, s) in ((0.2, 0.1), (0.2f0, 0.1f0), (big"0.2", big"0.1"), (0.2f0, 0.1))
+        fixed = FittedItemBanks.FixedGuessSlipItemBank(g, s, ItemBank2PL([0.0], [1.5]))
+        @test eltype(fixed.guesses) === eltype(fixed.slips) === promote_type(typeof(g), typeof(s))
+        @test resp(ItemResponse(fixed, 1), 0.0) ≈ (g + (1 - s)) / 2
+    end
 end
 
 @testset "Guess/slip parameter conversion" begin

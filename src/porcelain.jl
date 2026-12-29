@@ -1,4 +1,5 @@
-function FixedGuessSlipItemBank(guess::Float64, slip::Float64, item_bank)
+function FixedGuessSlipItemBank(guess, slip, item_bank)
+    guess, slip = promote(guess, slip)
     n = length(item_bank)
     GuessAndSlipItemBank(Fill(guess, n), Fill(slip, n), item_bank)
 end
