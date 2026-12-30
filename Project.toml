@@ -10,6 +10,7 @@ projects = ["docs", "test"]
 ArraysOfArrays = "65a8f2f4-9b39-5baf-92e2-a9cc46fdf018"
 BSplines = "488c2830-172b-11e9-1591-253b8a7df96d"
 ConstructionBase = "187b0558-2788-49d3-abe0-74a17ed4e7c9"
+DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
 FillArrays = "1a297f60-69ca-5386-bcde-b61e274b549b"
@@ -26,18 +27,22 @@ SpelledOut = "4728c690-e668-4265-bc0d-51a8c0f93067"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [weakdeps]
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [extensions]
+ForwardDiffExt = "ForwardDiff"
 TestExt = "Test"
 
 [compat]
 ArraysOfArrays = "0.6, 1"
 BSplines = "0.3.3"
 ConstructionBase = "1.5.8"
+DifferentiationInterface = "0.7"
 Distributions = "^0.25.49"
 DocStringExtensions = "^0.9"
 FillArrays = "1.13.0"
+ForwardDiff = "1.1"
 IntervalSets = "0.7.14"
 Lazy = "0.15"
 LinearAlgebra = "^1.10"

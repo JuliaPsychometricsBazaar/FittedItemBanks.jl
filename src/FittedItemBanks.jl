@@ -28,6 +28,9 @@ export DichotomousPointsWithLogsItemBank
 export domdims, item_bank_domain
 export ItemResponse, resp, resp_vec, log_resp, log_resp_vec, responses, item_params
 export num_response_categories
+export expected_item_information, observed_item_information, response_information
+export RankOneInformation, expected_item_information_factor, add_information!
+export PreferAnalytical, AnalyticalOnly, AutomaticOnly, ComponentwiseAutomatic
 
 export model_description
 
@@ -39,9 +42,13 @@ export ResponseType, BooleanResponse, MultinomialResponse
 public component_description, predictor_description
 public subset, subset_view
 public item_log_ys
+public predictor_value_and_derivative
+public AbstractResponseFunction, log_response_probabilities, response_probabilities
 
+import DifferentiationInterface as DI
+using LinearAlgebra: Symmetric, SymTridiagonal
 using Distributions: ContinuousUnivariateDistribution, Logistic, Normal,
-                     cdf, ccdf, logcdf, logccdf, params, quantile
+                     cdf, ccdf, logcdf, logccdf, logpdf, params, quantile
 using Lazy: @forward
 using ArraysOfArrays: VectorOfVectors
 using FillArrays: Fill, Zeros
@@ -52,7 +59,7 @@ using PsychometricsBazaarBase.ConstDistributions: normal_scaled_logistic, std_lo
 using PsychometricsBazaarBase.Interpolators: interp
 using DocStringExtensions
 using BSplines: BSplineBasis, knots, intervalindex, order, breakpoints,
-                NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
+                NoDerivative, AllDerivatives, bsplines_destarray, _bsplines!, bsplines_offsetarray
 using LogExpFunctions: logsumexp, logsubexp, logaddexp
 using LogarithmicNumbers: ULogarithmic
 using Polynomials
@@ -488,6 +495,7 @@ include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
 include("./category_domains.jl")
 include("./guess_slip_items.jl")
+include("./information.jl")
 include("./reparameterize.jl")
 include("./porcelain.jl")
 include("./description.jl")

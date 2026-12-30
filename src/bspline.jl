@@ -5,10 +5,10 @@ function bsplines_unchecked(basis::BSplineBasis, leftknot, x,
     bsplines_offsetarray(dest, offset, drv)
 end
 
-function bsplines_cubic_extrap(basis, x)
+function bsplines_cubic_extrap(basis, x, drv = NoDerivative())
     k = knots(basis)
     leftknot = intervalindex(basis, clamp(x, k[1], k[end]))
-    return bsplines_unchecked(basis, leftknot, x)
+    return bsplines_unchecked(basis, leftknot, x, drv)
 end
 
 """

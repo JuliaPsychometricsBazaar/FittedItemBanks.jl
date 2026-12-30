@@ -153,6 +153,31 @@ Estimating an ability range also needs model-specific geometry. For example,
 a polynomial can cross a probability threshold more than once. The linear
 predictors' range calculations do not apply automatically to a custom predictor.
 
+For [`expected_item_information`](@ref), a custom predictor can rely on
+automatic differentiation or provide its own derivative. The chain rule
+also applies when this predictor is part of a [`ComposedPredictor`](@ref).
+
+```@example predictors
+function FittedItemBanks.predictor_value_and_derivative(p::CubicPredictor, i, θ, backend)
+    x = θ - p.centers[i]
+    x^3, 3 * x^2
+end
+expected_item_information(ItemResponse(wrapped, 1), 1.0)
+```
+
+```@docs
+FittedItemBanks.predictor_value_and_derivative
+```
+
+The final argument carries the requested AD backend, `nothing` for the default,
+or a marker that disables AD under [`AnalyticalOnly`](@ref). An analytical
+implementation can ignore it. A predictor that delegates to other predictors
+should pass it on unchanged. To supply analytical information
+for a custom response function, implement
+`response_information(r::MyResponse, η, backend)`. Otherwise the package
+differentiates [`FittedItemBanks.log_response_probabilities`](@ref) with
+respect to `η`.
+
 ```@autodocs
 Modules = [FittedItemBanks]
 Pages   = ["cdf_items.jl", "predictors.jl", "reparameterize.jl", "monopoly.jl", "bspline.jl", "composed_predictors.jl"]
@@ -305,6 +330,21 @@ both = GuessAndSlipItemBank(base; guesses = 0.25, slips = [0.1, 0.05])
 The same scalar and vector conventions apply to the guess and slip arguments
 of the 3PL and 4PL constructors, including MIRT. A single wrapper applies both
 asymptotes so the lower limit is `guess` and the upper limit is `1 - slip`.
+
+For [`expected_item_information`](@ref), let ``p`` be the inner probability of
+success, ``c = 1 - g - s`` and ``P = g + cp`` the wrapped probability. For
+interior probabilities, the wrapper scales the inner information by
+
+``I_{\mathrm{wrapped}} = \frac{c^2 p (1-p)}{P(1-P)} I_{\mathrm{inner}}.``
+
+The same rule applies to scalar and vector abilities and composes through
+nested wrappers. A constant response has zero information. For example, an
+analytical calculation can use a logarithmic inner bank directly.
+
+```@example predictors
+wrapped = GuessAndSlipItemBank(LogItemBank(base); guesses = 0.2, slips = 0.1)
+expected_item_information(ItemResponse(wrapped, 1), 0.3; strategy = AnalyticalOnly())
+```
 
 To check which parameters were supplied, use `haskey(item_params(bank, i), :guess)`
 or `haskey(item_params(bank, i), :slip)`.
