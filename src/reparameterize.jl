@@ -26,9 +26,10 @@ function _reparameterize(form, bank::ResponseItemBank)
 end
 
 function _reparameterize(form, bank::GuessAndSlipItemBank)
-    GuessAndSlipItemBank(bank.guesses, bank.slips, _reparameterize(form, bank.inner_bank))
+    GuessAndSlipItemBank(_reparameterize(form, bank.inner_bank);
+        guesses = bank.guesses, slips = bank.slips)
 end
 
-_reparameterize(form, bank::LogItemBank) = LogItemBank(_reparameterize(form, bank.inner))
+_reparameterize(form, bank::LogItemBank) = LogItemBank(_reparameterize(form, bank.inner_bank))
 _reparameterize(form, ir::ItemResponse) =
     ItemResponse(_reparameterize(form, ir.item_bank), ir.index)

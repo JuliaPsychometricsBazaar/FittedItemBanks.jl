@@ -34,7 +34,7 @@ using ForwardDiff: gradient
         end
         single = convert_parameter_type(Float32, bank)
         @test eltype(resp_vec(ItemResponse(single, 1), Float32.(θ))) === Float32
-        wrapped = GuessAndSlipItemBank([0.1, 0.2], [0.05, 0.1], bank)
+        wrapped = GuessAndSlipItemBank(bank; guesses = [0.1, 0.2], slips = [0.05, 0.1])
         @test resp(ItemResponse(wrapped, 1), θ) ≈ 0.1 + 0.85 * cdf(dist, outer(1, 2.0))
         Base.get_extension(FittedItemBanks, :TestExt).test_item_bank(bank,
             [θ, -θ, zeros(2), [100.0, -100.0]]; strictly_positive = true)

@@ -27,7 +27,7 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
                 ("slope-intercept MIRT", reparameterize(SlopeIntercept, mirt), vector_points))
             push!(fixtures, ("$(typeof(distribution)) $name", bank, points, true))
             push!(fixtures, ("$(typeof(distribution)) guess/slip $name",
-                GuessAndSlipItemBank(guesses, slips, bank), points, true))
+                GuessAndSlipItemBank(bank; guesses, slips), points, true))
         end
     end
     base = ItemBank2PL(difficulties, slopes)
@@ -39,7 +39,7 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
             ("fixed guess", GuessAndSlipItemBank(base; guesses = 0.2)),
             ("fixed slip", GuessAndSlipItemBank(base; slips = 0.1)),
             ("slip", GuessAndSlipItemBank(base; slips)),
-            ("zero guess/slip", GuessAndSlipItemBank(zeros(2), zeros(2), base)),
+            ("zero guess/slip", GuessAndSlipItemBank(base; guesses = zeros(2), slips = zeros(2))),
             ("certain true", GuessAndSlipItemBank(base; guesses = 1.0)),
             ("certain false", GuessAndSlipItemBank(base; slips = 1.0)))
         push!(fixtures, (name, bank, scalar_points, !(name in ("certain true", "certain false"))))

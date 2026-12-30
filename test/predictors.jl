@@ -71,10 +71,10 @@ end
     inner = DifficultyDiscrimination([0.25, -0.5], [2.0, 0.75])
     outer = DifficultyDiscrimination([-0.5, 0.25], [1.25, 0.8])
     bank = CdfItemBank(Normal(), ComposedPredictor(outer, inner))
-    wrapped = GuessAndSlipItemBank([0.2, 0.1], [0.1, 0.05], bank)
+    wrapped = GuessAndSlipItemBank(bank; guesses = [0.2, 0.1], slips = [0.1, 0.05])
     ir = ItemResponse(LogItemBank(wrapped), 2)
     changed = reparameterize(SlopeIntercept, ir)
-    converted = changed.item_bank.inner
+    converted = changed.item_bank.inner_bank
     @test changed.index == ir.index
     @test converted.guesses === wrapped.guesses
     @test converted.slips === wrapped.slips

@@ -1,6 +1,5 @@
 using Setfield
 using Lazy: @forward
-using ConstructionBase: setproperties
 
 # Fixed values and omitted parameters both use constant storage. Only the
 # latter use Zeros, so an explicit zero still counts as a model parameter.
@@ -13,7 +12,6 @@ end
 
 """
     GuessAndSlipItemBank(inner_bank; guesses = nothing, slips = nothing)
-    GuessAndSlipItemBank(guesses, slips, inner_bank)
 
 Transform a Boolean bank's success probability `p` to
 `guess + (1 - guess - slip) * p`. A scalar applies to all items, a vector
@@ -51,9 +49,9 @@ struct GuessAndSlipItemBank{
     end
 end
 
-# Also used by ConstructionBase when rebuilding a wrapper from its fields.
-GuessAndSlipItemBank(guesses, slips, inner_bank) =
-    GuessAndSlipItemBank(inner_bank; guesses, slips)
+# ConstructionBase passes fields in storage order when rebuilding a wrapper.
+ConstructionBase.constructorof(::Type{<:GuessAndSlipItemBank}) =
+    (guesses, slips, inner_bank) -> GuessAndSlipItemBank(inner_bank; guesses, slips)
 
 function irf_size(guess, slip)
     guess, slip = promote(guess, slip)
@@ -77,43 +75,32 @@ end
 @forward GuessAndSlipItemBank.inner_bank Base.length, domdims
 
 function subset(item_bank::GuessAndSlipItemBank, idxs)
-    GuessAndSlipItemBank(
-        item_bank.guesses[idxs],
-        item_bank.slips[idxs],
-        subset(item_bank.inner_bank, idxs)
-    )
+    GuessAndSlipItemBank(subset(item_bank.inner_bank, idxs);
+        guesses = item_bank.guesses[idxs], slips = item_bank.slips[idxs])
 end
 
 @views function subset_view(item_bank::GuessAndSlipItemBank, idxs)
-    GuessAndSlipItemBank(
-        item_bank.guesses[idxs],
-        item_bank.slips[idxs],
-        subset_view(item_bank.inner_bank, idxs)
-    )
+    GuessAndSlipItemBank(subset_view(item_bank.inner_bank, idxs);
+        guesses = item_bank.guesses[idxs], slips = item_bank.slips[idxs])
 end
 
-function guess_slip_indicators(item_bank::GuessAndSlipItemBank)
-    return (
-        item_bank.guesses isa Zeros,
-        item_bank.slips isa Zeros,
-    )
+function _omitted_asymptotes(bank::GuessAndSlipItemBank)
+    (; guesses = bank.guesses isa Zeros, slips = bank.slips isa Zeros)
 end
 
 function item_params(item_bank::GuessAndSlipItemBank, idx)
     params = item_params(item_bank.inner_bank, idx)
-    guesses_zeros, slips_zeros = guess_slip_indicators(item_bank)
-    guess = guesses_zeros ? (;) : (; guess = item_bank.guesses[idx])
-    slip = slips_zeros ? (;) : (; slip = item_bank.slips[idx])
+    omitted = _omitted_asymptotes(item_bank)
+    guess = omitted.guesses ? (;) : (; guess = item_bank.guesses[idx])
+    slip = omitted.slips ? (;) : (; slip = item_bank.slips[idx])
     (; params..., guess..., slip...)
 end
 
 function convert_parameter_type(T::Type, item_bank::GuessAndSlipItemBank)
     # Keep Zeros arrays, which identify omitted guess or slip parameters.
-    GuessAndSlipItemBank(
-        convert(AbstractArray{T}, item_bank.guesses),
-        convert(AbstractArray{T}, item_bank.slips),
-        convert_parameter_type(T, item_bank.inner_bank)
-    )
+    GuessAndSlipItemBank(convert_parameter_type(T, item_bank.inner_bank);
+        guesses = convert(AbstractArray{T}, item_bank.guesses),
+        slips = convert(AbstractArray{T}, item_bank.slips))
 end
 
 DomainType(item_bank::GuessAndSlipItemBank) = DomainType(item_bank.inner_bank)
@@ -122,17 +109,6 @@ function inner_item_response(ir::ItemResponse{<: GuessAndSlipItemBank})
     ItemResponse(ir.item_bank.inner_bank, ir.index)
 end
 num_response_categories(ir::ItemResponse{<:GuessAndSlipItemBank}) = 2
-
-basic_item_bank(::Type{<: GuessAndSlipItemBank{T}}) where {T} = basic_item_bank(T)
-basic_item_bank(::Type{T}) where {T} = T
-
-function replace_basic_item_bank(item_bank::GuessAndSlipItemBank, new_inner)
-    setproperties(item_bank; inner_bank = replace_basic_item_bank(item_bank.inner_bank, new_inner))
-end
-
-function replace_basic_item_bank(item_bank, new_inner)
-    new_inner(item_bank)
-end
 
 function resp(ir::ItemResponse{<:GuessAndSlipItemBank}, θ)
     resp(ir, true, θ)
@@ -197,7 +173,7 @@ end
 function log_resp(ir::ItemResponse{<:GuessAndSlipItemBank}, response, θ)
     # Omitted parameters have no precision of their own. Avoid widening the
     # inner log probabilities through log(float(0)) when both are absent.
-    all(guess_slip_indicators(ir.item_bank)) &&
+    all(_omitted_asymptotes(ir.item_bank)) &&
         return log_resp(inner_item_response(ir), response, θ)
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
@@ -210,7 +186,7 @@ end
 log_resp(ir::ItemResponse{<:GuessAndSlipItemBank}, θ) = log_resp(ir, true, θ)
 
 function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank})
-    all(guess_slip_indicators(ir.item_bank)) && return log_resp_vec(inner_item_response(ir))
+    all(_omitted_asymptotes(ir.item_bank)) && return log_resp_vec(inner_item_response(ir))
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
     log_guess, log_slip = log(float(guess)), log(float(slip))
@@ -224,7 +200,7 @@ function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank})
 end
 
 @inline function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank}, θ)
-    all(guess_slip_indicators(ir.item_bank)) && return log_resp_vec(inner_item_response(ir), θ)
+    all(_omitted_asymptotes(ir.item_bank)) && return log_resp_vec(inner_item_response(ir), θ)
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
     scale = irf_size(guess, slip)
@@ -236,8 +212,8 @@ end
 end
 
 function params_per_item(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank})
-    guesses_zeros, slips_zeros = guess_slip_indicators(item_bank)
-    params_per_item(item_bank.inner_bank) + !guesses_zeros + !slips_zeros
+    omitted = _omitted_asymptotes(item_bank)
+    params_per_item(item_bank.inner_bank) + !omitted.guesses + !omitted.slips
 end
 
 function spec_description(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank}; level=:long)

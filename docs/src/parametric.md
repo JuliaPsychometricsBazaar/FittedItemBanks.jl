@@ -315,7 +315,14 @@ asymptotes so the lower limit is `guess` and the upper limit is `1 - slip`.
 | `SlipItemBank(s, bank)` or `FixedSlipItemBank(s, bank)` | `GuessAndSlipItemBank(bank; slips=s)` |
 | `GuessSlipItemBank(g, s, bank)` or `FixedGuessSlipItemBank(g, s, bank)` | `GuessAndSlipItemBank(bank; guesses=g, slips=s)` |
 
-The positional constructor `GuessAndSlipItemBank(g, s, bank)` remains available.
+Replace `GuessAndSlipItemBank(g, s, bank)` with
+`GuessAndSlipItemBank(bank; guesses=g, slips=s)`. To check which parameters
+were supplied, use `haskey(item_params(bank, i), :guess)` or `:slip`.
+
+Both `GuessAndSlipItemBank` and `LogItemBank` expose the wrapped bank as
+`inner_bank`. The `basic_item_bank` and `replace_basic_item_bank` helpers
+have been removed. Use `reparameterize` to change the linear parameterisation
+through a stack of wrappers.
 
 ```@autodocs
 Modules = [FittedItemBanks]

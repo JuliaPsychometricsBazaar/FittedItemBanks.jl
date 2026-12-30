@@ -36,9 +36,7 @@ export OneDimContinuousDomain, DiscreteIndexableDomain, DiscreteIterableDomain
 
 export ResponseType, BooleanResponse, MultinomialResponse
 
-export basic_item_bank, replace_basic_item_bank
-
-public guess_slip_indicators, subset, subset_view
+public subset, subset_view
 public item_log_ys
 
 using Distributions

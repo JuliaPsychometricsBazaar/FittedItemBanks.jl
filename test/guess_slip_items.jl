@@ -1,7 +1,7 @@
 using Distributions: Logistic
 using FittedItemBanks
 using FittedItemBanks: convert_parameter_type, item_params, params_per_item
-using FittedItemBanks: guess_slip_indicators, subset, subset_view, Fill
+using FittedItemBanks: subset, subset_view, Fill
 
 @testset "fixed, per-item and omitted asymptotes" begin
     b, a = [0.0, -0.5], [1.5, 0.75]
@@ -9,7 +9,6 @@ using FittedItemBanks: guess_slip_indicators, subset, subset_view, Fill
         for guesses in (nothing, 0.25f0, Float32[0.1, 0.2]), slips in (nothing, 0.05, [0.1, 0.15])
             bank = GuessAndSlipItemBank(inner; guesses, slips)
             @test bank.inner_bank === inner
-            @test guess_slip_indicators(bank) == (isnothing(guesses), isnothing(slips))
             @test params_per_item(bank) == 2 + !isnothing(guesses) + !isnothing(slips)
             if guesses isa Real
                 @test bank.guesses isa Fill
@@ -52,7 +51,7 @@ end
     bank = GuessAndSlipItemBank(base; guesses = 0.25f0, slips)
     @test eltype(bank.guesses) === eltype(bank.slips) === Float64
     @test bank.slips === slips
-    @test bank === GuessAndSlipItemBank(0.25f0, slips, base)
+    @test !applicable(GuessAndSlipItemBank, 0.25f0, slips, base)
     copied = subset(bank, [2, 1])
     viewed = subset_view(bank, [2, 1])
     slips[2] = 0.2
@@ -60,10 +59,15 @@ end
     @test item_params(copied, 1).slip == 0.1
     @test viewed.guesses isa Fill
     @test reparameterize(SlopeIntercept, bank).guesses === bank.guesses
-    @test replace_basic_item_bank(bank, identity) === bank
+    replacement = reparameterize(SlopeIntercept, base)
+    rebuilt = FittedItemBanks.ConstructionBase.setproperties(bank; inner_bank = replacement)
+    @test rebuilt.inner_bank === replacement
+    @test rebuilt.slips === bank.slips
+    @test rebuilt.guesses === bank.guesses
     for select in (subset, subset_view)
         sub = select(GuessAndSlipItemBank(base; guesses = 0.2), [2])
-        @test guess_slip_indicators(sub) == (false, true)
+        @test haskey(item_params(sub, 1), :guess)
+        @test !haskey(item_params(sub, 1), :slip)
     end
 end
 

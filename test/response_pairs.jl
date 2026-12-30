@@ -10,7 +10,7 @@ using ForwardDiff
         for bank in (transfer, CdfItemBank(distribution; intercepts = [0.0], slopes = [1.0]),
                 mirt, reparameterize(SlopeIntercept, mirt))
             for (guess, slip) in ((T(0), T(0)), (T(0.2), T(0.1)), (T(1), T(0)), (T(0), T(1)))
-                wrapped = GuessAndSlipItemBank([guess], [slip], bank)
+                wrapped = GuessAndSlipItemBank(bank; guesses = [guess], slips = [slip])
                 for x in T[-1000, -700, -40, -1, 0, 1, 3, 40, 700, 1000, -Inf, Inf]
                     theta = DomainType(bank) isa OneDimContinuousDomain ? x : [x]
                     ir = ItemResponse(wrapped, 1)
@@ -64,7 +64,7 @@ end
         inner = CdfItemBank(Logistic(zero(T), one(T)); difficulties = T[0], discriminations = T[1])
         for (guess, slip) in ((P(0.125), P(0.25)), (zero(P), zero(P)),
                 (one(P), zero(P)), (zero(P), one(P)))
-            ir = ItemResponse(GuessAndSlipItemBank([guess], [slip], inner), 1)
+            ir = ItemResponse(GuessAndSlipItemBank(inner; guesses = [guess], slips = [slip]), 1)
             for θ in A[-1000, -1, 0, 1, 1000]
                 pair = resp_vec(ir, θ)
                 log_pair = log_resp_vec(ir, θ)

@@ -23,9 +23,9 @@ using BSplines
             ("slope-intercept MIRT $(typeof(distribution))",
                 reparameterize(SlopeIntercept, mirt), vector_abilities),
             ("guess/slip transfer $(typeof(distribution))",
-                GuessAndSlipItemBank(guesses, slips, transfer), scalar_abilities),
+                GuessAndSlipItemBank(transfer; guesses, slips), scalar_abilities),
             ("guess/slip MIRT $(typeof(distribution))",
-                GuessAndSlipItemBank(guesses, slips, mirt), vector_abilities),
+                GuessAndSlipItemBank(mirt; guesses, slips), vector_abilities),
         ))
     end
 
@@ -81,7 +81,7 @@ using BSplines
     for (name, inner, abilities) in fixtures
         @testset "$name" begin
             bank = LogItemBank(inner)
-            @test bank.inner === inner
+            @test bank.inner_bank === inner
             @test length(bank) == length(inner)
             @test eachindex(bank) == eachindex(inner)
             @test domdims(bank) == domdims(inner)

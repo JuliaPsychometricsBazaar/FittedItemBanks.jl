@@ -9,7 +9,7 @@ using FittedItemBanks, Test, Distributions, ForwardDiff
             (CdfItemBank(dist; difficulties = T[0], discriminations = T[1]),)
         for bank in banks
             for (g,s) in ((T(0),T(0)),(T(.2),T(.1)),(T(1),T(0)),(T(0),T(1)))
-                ir = ItemResponse(GuessAndSlipItemBank([g], [s], bank), 1)
+                ir = ItemResponse(GuessAndSlipItemBank(bank; guesses = [g], slips = [s]), 1)
                 evaluate = log_resp_vec(ir)
                 for x in T[-Inf,-1000,-700,-40,-1,-0.,0.,1,3,40,700,1000,Inf]
                     pair = log_resp_vec(ir, x)
@@ -41,8 +41,8 @@ end
         @test ForwardDiff.derivative(b -> FittedItemBanks._log_response_sum(x, b), x) ≈ 0.5
     end
     for g in (0., 0.25, 0.5), s in (0., 0.25, 0.5)
-        ir = ItemResponse(GuessAndSlipItemBank([g], [s],
-            CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.])), 1)
+        base = CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.])
+        ir = ItemResponse(GuessAndSlipItemBank(base; guesses = [g], slips = [s]), 1)
         evaluate = log_resp_vec(ir)
         for x in (-700., -40., -1., 0., 1., 40., 700.), k in 1:2
             p = resp_vec(ir, x)[k]
@@ -86,7 +86,8 @@ end
 end
 
 @testset "reusable log evaluators" begin
-    bank = GuessAndSlipItemBank([0.2], [0.1], CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.]))
+    base = CdfItemBank(Logistic(); difficulties = [0.], discriminations = [1.])
+    bank = GuessAndSlipItemBank(base; guesses = [0.2], slips = [0.1])
     ir = ItemResponse(bank,1)
     evaluate = log_resp_vec(ir)
     @test ForwardDiff.derivative(x -> evaluate(x)[1], 0.) ≈
