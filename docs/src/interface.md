@@ -165,6 +165,24 @@ For scalar ability the result is a number. For vector ability, check
 `info isa RankOneInformation` before using its fields. Independent logits
 and whole-bank AD return a matrix. Both forms support `Matrix(info)`.
 
+### Accumulating information
+
+Use [`add_information!`](@ref) to sum item information at a fixed vector
+ability. It accepts both rank-one factors and ordinary matrices. The
+rank-one update writes directly into both triangles of the accumulator.
+
+```@example information
+items = (ir, ItemResponse(bank, 1))
+total = zeros(length(x), length(x))
+for item in items
+    add_information!(total, expected_item_information_factor(item, x))
+end
+@assert total ≈ sum(expected_item_information(item, x) for item in items)
+total
+```
+
+For scalar ability, sum the numbers returned by [`expected_item_information`](@ref).
+
 ### Choosing a differentiation strategy
 
 The `strategy` argument to [`expected_item_information`](@ref) controls which
@@ -209,6 +227,7 @@ response_information
 expected_item_information
 RankOneInformation
 expected_item_information_factor
+add_information!
 observed_item_information
 ```
 

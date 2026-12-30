@@ -258,7 +258,8 @@ end
 
 Represent the expected information matrix `weight * direction * direction'`
 without forming the outer product. The direction need not have unit length.
-Zero weight represents zero information. Use `Matrix(info)` to materialize it.
+Zero weight represents zero information. Use `Matrix(info)` to materialize it
+or [`add_information!`](@ref) to accumulate it directly.
 
 The direction can be a view into item parameters. Treat it as read-only and
 recompute the factor after editing the bank.
@@ -271,6 +272,33 @@ end
 function Base.Matrix(info::RankOneInformation)
     a = info.direction
     [(info.weight * x) * conj(y) for x in a, y in a]
+end
+
+"""
+    add_information!(A::AbstractMatrix, info::RankOneInformation)
+    add_information!(A::AbstractMatrix, info::AbstractMatrix)
+
+Add one item's information to the writable square matrix `A` and return `A`.
+Both triangles are updated. The axes of `A` must match the information matrix.
+
+Accept either result of [`expected_item_information_factor`](@ref) for vector
+ability. A [`RankOneInformation`](@ref) update adds the weighted outer product
+directly without constructing a temporary matrix. For scalar ability, use
+ordinary addition.
+"""
+function add_information!(A::AbstractMatrix, info::RankOneInformation)
+    a = info.direction
+    axes(A) == (axes(a, 1), axes(a, 1)) ||
+        throw(DimensionMismatch("accumulator axes must match the direction on both dimensions"))
+    iszero(info.weight) && return A
+    # Fuse the update and apply the weight before multiplying integer slopes.
+    A .+= (info.weight .* a) .* a'
+end
+
+function add_information!(A::AbstractMatrix, info::AbstractMatrix)
+    axes(A, 1) == axes(A, 2) && axes(A) == axes(info) ||
+        throw(DimensionMismatch("information and accumulator must have matching square axes"))
+    A .+= info
 end
 
 _materialize_information(info) = info

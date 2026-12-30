@@ -136,6 +136,51 @@ FittedItemBanks.num_scores(::IndependentLogits, i) = 3
 Base.length(::IndependentLogits) = 1
 (::IndependentLogits)(i, θ) = [zero(eltype(θ)), θ[1], θ[2]]
 
+function information_update_allocations(A, info)
+    add_information!(A, info)
+    @allocated add_information!(A, info)
+end
+
+@testset "in-place information accumulation" begin
+    θ = [1.0, 0.0]
+    weights = [1.0; -2.0;;]
+    curve = MonotonicPolynomial([-2.0], [[1.0, 0.0, 1.0]])
+    predictor = ComposedPredictor(curve, LinearProjection(weights))
+    ir = ItemResponse(CdfItemBank(Logistic(), predictor), 1)
+    factor = expected_item_information_factor(ir, θ)
+    independent = ItemResponse(ResponseItemBank(Softmax(), IndependentLogits()), 1)
+    dense = expected_item_information_factor(independent, θ)
+    expected = expected_item_information(ir, θ, AutomaticOnly())
+    initial = [2.0 0.5; -0.5 3.0]
+    A = copy(initial)
+    @test (@inferred add_information!(A, factor)) === A
+    @test A ≈ initial + expected
+    @test (@inferred add_information!(A, dense)) === A
+    @test A ≈ initial + expected + expected_item_information(independent, θ)
+    @test add_information!(A, zero(factor)) === A
+    @test add_information!(A, factor) ≈ initial + 2expected + dense
+    @test weights == [1.0; -2.0;;]
+    @test information_update_allocations(zeros(2, 2), factor) == 0
+    @test information_update_allocations(zeros(2, 2), dense) == 0
+
+    # Noncontiguous destinations, mixed element types and integer slopes.
+    storage = zeros(4, 4)
+    block = @view storage[1:2:4, 1:2:4]
+    large = RankOneInformation(0.25, Int32[100_000, -100_000])
+    @test add_information!(block, large) === block
+    @test block == [2.5e9 -2.5e9; -2.5e9 2.5e9]
+    @test add_information!(block, ones(Float32, 2, 2)) == Matrix(large) .+ 1
+    @test iszero(storage[2:2:4, :]) && iszero(storage[:, 2:2:4])
+
+    # Reject singleton axes that broadcasting would otherwise expand.
+    for (dest, info) in ((zeros(2, 2), RankOneInformation(0.0, [1.0])),
+            (zeros(2, 3), factor), (zeros(2, 2), ones(2, 1)),
+            (zeros(2, 3), ones(2, 3)))
+        @test_throws DimensionMismatch add_information!(dest, info)
+        @test iszero(dest)
+    end
+end
+
 @testset "automatic differentiation fallbacks" begin
     bank = ResponseItemBank(Softmax(), IndependentLogits())
     @test expected_item_information(ItemResponse(bank, 1), zeros(2)) ≈ [2 -1; -1 2] / 9

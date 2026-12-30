@@ -29,7 +29,7 @@ export domdims, item_bank_domain
 export ItemResponse, resp, resp_vec, log_resp, log_resp_vec, responses, item_params
 export num_response_categories
 export expected_item_information, observed_item_information, response_information
-export RankOneInformation, expected_item_information_factor
+export RankOneInformation, expected_item_information_factor, add_information!
 export PreferAnalytical, AnalyticalOnly, AutomaticOnly, ComponentwiseAutomatic
 
 export model_description
