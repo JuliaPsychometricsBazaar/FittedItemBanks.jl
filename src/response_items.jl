@@ -8,8 +8,30 @@ struct VectorScore <: ScoreType end
 # Predictors with vector output specialize ScoreType to return VectorScore().
 ScoreType(p) = ScalarScore()
 
-"""Map a predictor's scores to probabilities of the observed responses."""
+"""
+Base type for response functions in [`ResponseItemBank`](@ref). Implement
+[`response_probabilities`](@ref) and [`log_response_probabilities`](@ref) to
+map predictor scores to outcomes. A custom [`response_information`](@ref)
+method can provide analytical information on the score scale.
+"""
 abstract type AbstractResponseFunction end
+
+"""
+    FittedItemBanks.response_probabilities(r, η)
+
+Return the vector of category probabilities for response function `r` at
+predictor scores `η`, in the order used by [`resp_vec`](@ref).
+"""
+function response_probabilities end
+
+"""
+    FittedItemBanks.log_response_probabilities(r, η)
+
+Return category log probabilities in the order used by [`log_resp_vec`](@ref).
+Compute these directly in log space to retain small tails. The fallback for
+[`response_information`](@ref) differentiates this function with respect to `η`.
+"""
+function log_response_probabilities end
 
 """
     BinaryCdf(distribution)
@@ -40,6 +62,9 @@ struct Softmax <: AbstractResponseFunction end
 
 ResponseType(::BinaryCdf) = BooleanResponse()
 ResponseType(::Union{Softmax, CumulativeCdf}) = MultinomialResponse()
+
+# Response functions with constraints on predictor shape can validate them here.
+_validate_response(::AbstractResponseFunction, p) = nothing
 
 function _validate_response(::BinaryCdf, p)
     ScoreType(p) isa ScalarScore || throw(ArgumentError("BinaryCdf requires scalar scores"))

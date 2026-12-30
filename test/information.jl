@@ -2,14 +2,17 @@ using Test, FittedItemBanks
 using FittedItemBanks: predictor_value_and_derivative, gauss_kern
 using Distributions: Logistic, Normal
 using BSplines: BSplineBasis
-using LinearAlgebra: eigmin, Symmetric
+using LinearAlgebra: eigmin, Symmetric, SymTridiagonal, Diagonal
 import DifferentiationInterface as DI
 import ForwardDiff
 
 function check_information(bank, θ; i = 1)
     ir = ItemResponse(bank, i)
     info = expected_item_information(ir, θ)
-    @test info ≈ expected_item_information(ir, θ, DI.AutoForwardDiff())
+    # Differentiate the entire bank independently of its component methods.
+    f = log_resp_vec(ir)
+    J = θ isa Number ? ForwardDiff.derivative(f, θ) : ForwardDiff.jacobian(f, θ)
+    @test info ≈ J' * (resp_vec(ir, θ) .* J)
     # Independent second-order definition, with the weights held fixed.
     observed = [observed_item_information(ir, y, θ) for y in responses(ir)]
     @test info ≈ sum(resp_vec(ir, θ) .* observed)
@@ -20,6 +23,39 @@ function check_information(bank, θ; i = 1)
         @test size(info) == (length(θ), length(θ))
         @test info ≈ info'
         @test eigmin(Symmetric(info)) >= -1e-12
+    end
+end
+
+@testset "information on the score scale" begin
+    @test response_information(BinaryCdf(Logistic(1.0, 2.0)), 1.0) ≈ 1 / 16
+    @test response_information(BinaryCdf(Normal()), 0.0) ≈ 2 / π
+    p = [0.2, 0.3, 0.5]
+    info = response_information(Softmax(), log.(p))
+    @test info isa Symmetric
+    @test info ≈ Diagonal(p) - p * p'
+    @test response_information(Softmax(), [0.0, -40.0])[1, 1] ≈ exp(-40)
+    @test iszero(response_information(Softmax(), [0.0]))
+
+    for r in (CumulativeCdf(Logistic()), CumulativeCdf(Normal()))
+        for η in ([0.1], [1.2, 0.4, -0.5], [40.0, 0.0, -40.0])
+            info = response_information(r, η)
+            @test info isa SymTridiagonal
+            logp = x -> FittedItemBanks.log_response_probabilities(r, x)
+            B = ForwardDiff.jacobian(logp, η)
+            @test info ≈ B' * (exp.(logp(η)) .* B)
+        end
+    end
+end
+
+@testset "fused and explicit pullbacks agree" begin
+    for a in ([1.2], [1.2;;], [1.2; -0.5;;])
+        θ = a isa Vector ? 0.2 : fill(0.2, size(a, 1))
+        steps = ComposedPredictor(Thresholds([-0.5, 0.3, 1.0]), LinearProjection(a))
+        for bank in (GRMItemBank(steps), GPCMItemBank(steps))
+            η, J = predictor_value_and_derivative(bank.predictor, 1, θ)
+            info = response_information(bank.response_function, η)
+            @test expected_item_information(ItemResponse(bank, 1), θ) ≈ J' * (info * J)
+        end
     end
 end
 
@@ -126,4 +162,76 @@ end
             @test iszero(expected_item_information(ItemResponse(bank, 1), θ))
         end
     end
+end
+
+# A backend that records which component DI is asked to differentiate.
+struct RecordingBackend
+    inputs::Vector{Any}
+end
+function DI.value_and_derivative(f, backend::RecordingBackend, x)
+    push!(backend.inputs, x)
+    DI.value_and_derivative(f, DI.AutoForwardDiff(), x)
+end
+function DI.value_and_jacobian(f, backend::RecordingBackend, x)
+    push!(backend.inputs, x)
+    DI.value_and_jacobian(f, DI.AutoForwardDiff(), x)
+end
+
+struct CubicScore end
+(::CubicScore)(i, x) = x^3
+Base.length(::CubicScore) = 1
+FittedItemBanks.DomainType(::CubicScore) = OneDimContinuousDomain()
+
+struct CustomLogit <: FittedItemBanks.AbstractResponseFunction end
+FittedItemBanks.log_response_probabilities(::CustomLogit, η) =
+    FittedItemBanks.log_response_probabilities(BinaryCdf(Logistic()), η)
+
+struct CustomSoftmax <: FittedItemBanks.AbstractResponseFunction end
+FittedItemBanks.log_response_probabilities(::CustomSoftmax, η) =
+    FittedItemBanks.log_response_probabilities(Softmax(), η)
+
+struct AnalyticalLogit <: FittedItemBanks.AbstractResponseFunction end
+FittedItemBanks.response_information(::AnalyticalLogit, η, backend) =
+    response_information(BinaryCdf(Logistic()), η, backend)
+
+@testset "backend selection follows the composition" begin
+    @test Base.get_extension(FittedItemBanks, :ForwardDiffExt) !== nothing
+    backend = RecordingBackend(Any[])
+    θ = 0.25
+    projection = LinearProjection([2.0])
+    cubic = ComposedPredictor(CubicScore(), projection)
+    for (predictor, inputs) in ((projection, Any[]), (cubic, Any[2θ]))
+        reference = CdfItemBank(Logistic(), predictor)
+        expected = expected_item_information(ItemResponse(reference, 1), θ)
+        for link in (BinaryCdf(Logistic()), AnalyticalLogit(), CustomLogit())
+            empty!(backend.inputs)
+            ir = ItemResponse(ResponseItemBank(link, predictor), 1)
+            @test expected_item_information(ir, θ, backend) ≈ expected
+            @test backend.inputs == (link isa CustomLogit ? [inputs; predictor(1, θ)] : inputs)
+        end
+    end
+
+    # A vector-valued custom response consumes scores, independently of
+    # whether the predictor takes a scalar or a vector of abilities.
+    for a in ([2.0], [1.0; -0.3;;])
+        x = a isa Vector ? θ : [θ, -θ]
+        steps = ComposedPredictor(Thresholds([-0.5, 0.1, 0.7]), LinearProjection(a))
+        scores = ComposedPredictor(CumulativeScores(), steps)
+        ir = ItemResponse(ResponseItemBank(CustomSoftmax(), scores), 1)
+        reference = ItemResponse(ResponseItemBank(Softmax(), scores), 1)
+        empty!(backend.inputs)
+        @test expected_item_information(ir, x, backend) ≈ expected_item_information(reference, x)
+        @test backend.inputs == [scores(1, x)]
+        # Adding the same shift to every logit gives no information.
+        shifted = ItemResponse(ResponseItemBank(CustomSoftmax(), steps), 1)
+        @test all(abs.(expected_item_information(shifted, x)) .< 1e-14)
+    end
+
+    empty!(backend.inputs)
+    ir = ItemResponse(LogItemBank(GuessAndSlipItemBank(CdfItemBank(Logistic(), cubic);
+        guesses = 0.2)), 1)
+    @test expected_item_information(ir, θ, backend) ≈ expected_item_information(ir, θ)
+    @test backend.inputs == [2θ]
+    @test observed_item_information(ir, true, θ, DI.AutoForwardDiff()) ≈
+          observed_item_information(ir, true, θ)
 end

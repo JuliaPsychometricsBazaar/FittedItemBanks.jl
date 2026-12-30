@@ -158,7 +158,7 @@ automatic differentiation or provide its own derivative. The chain rule
 also applies when this predictor is part of a [`ComposedPredictor`](@ref).
 
 ```@example predictors
-function FittedItemBanks.predictor_value_and_derivative(p::CubicPredictor, i, θ)
+function FittedItemBanks.predictor_value_and_derivative(p::CubicPredictor, i, θ, backend)
     x = θ - p.centers[i]
     x^3, 3 * x^2
 end
@@ -168,6 +168,14 @@ expected_item_information(ItemResponse(wrapped, 1), 1.0)
 ```@docs
 FittedItemBanks.predictor_value_and_derivative
 ```
+
+The final argument is the requested AD backend, or `nothing` for the default.
+An analytical implementation can ignore it. A predictor that delegates to
+other predictors should pass it on to them. To supply analytical information
+for a custom response function, implement
+`response_information(r::MyResponse, η, backend)`. Otherwise the package
+differentiates [`FittedItemBanks.log_response_probabilities`](@ref) with
+respect to `η`.
 
 ```@autodocs
 Modules = [FittedItemBanks]

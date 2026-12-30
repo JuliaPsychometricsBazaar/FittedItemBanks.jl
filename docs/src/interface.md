@@ -67,8 +67,13 @@ Expected information describes how much an item can tell us about ability
 before the response is known. Observed information measures the curvature of
 the negative log likelihood for a particular response.
 
+Built-in parametric models can compute expected information analytically.
+Observed information uses automatic differentiation (AD). Load ForwardDiff
+to enable the default AD backend.
+
 ```@example information
 using FittedItemBanks
+import ForwardDiff
 
 ir = ItemResponse(ItemBank4PL([0.0], [1.2], 0.2, 0.1), 1)
 θ = 0.3
@@ -96,7 +101,40 @@ probability-weighted average equals the expected information.
 These operations require a continuous ability domain. For a sampled bank,
 use a differentiable smoother before computing information.
 
+### Information on the score scale
+
+A predictor maps ability to scores ``η`` with Jacobian ``J``. The response
+function supplies information ``I_η`` about those scores. Combining the two
+gives ability information ``J^\mathsf{T} I_η J``.
+
+```@example information
+θ = [0.4, -0.2]
+η, J = FittedItemBanks.predictor_value_and_derivative(bank.predictor, 1, θ)
+Iη = response_information(bank.response_function, η)
+@assert J' * Iη * J ≈ expected_item_information(ItemResponse(bank, 1), θ)
+Iη
+```
+
+For `K` categories, [`CumulativeCdf`](@ref) uses `K - 1` boundary scores. Its
+information matrix is tridiagonal because each boundary affects two adjacent
+categories. [`Softmax`](@ref) uses `K` logits and has information
+``\operatorname{diag}(p) - p p^\mathsf{T}``. For both response functions,
+[`expected_item_information`](@ref) evaluates the product directly, so you only
+need [`response_information`](@ref) when working with the scores themselves.
+
+### Choosing an AD backend
+
+Pass a DifferentiationInterface backend as the last argument to select it for
+missing derivatives. For example, with DifferentiationInterface and ForwardDiff
+loaded, use `expected_item_information(ir, θ, AutoForwardDiff())`. Analytical
+methods still apply. In a [`ResponseItemBank`](@ref), a custom predictor and
+a custom response function can each use AD independently. The fallback for
+other banks differentiates [`log_resp_vec`](@ref) with respect to ability.
+For observed information the backend must support second derivatives of
+[`log_resp`](@ref) for the chosen outcome.
+
 ```@docs
+response_information
 expected_item_information
 observed_item_information
 ```

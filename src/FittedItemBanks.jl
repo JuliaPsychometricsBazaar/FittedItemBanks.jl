@@ -28,7 +28,7 @@ export DichotomousPointsWithLogsItemBank
 export domdims, item_bank_domain
 export ItemResponse, resp, resp_vec, log_resp, log_resp_vec, responses, item_params
 export num_response_categories
-export expected_item_information, observed_item_information
+export expected_item_information, observed_item_information, response_information
 
 export model_description
 
@@ -41,9 +41,10 @@ public component_description, predictor_description
 public subset, subset_view
 public item_log_ys
 public predictor_value_and_derivative
+public AbstractResponseFunction, log_response_probabilities, response_probabilities
 
 import DifferentiationInterface as DI
-import ForwardDiff # Load the default DI backend.
+using LinearAlgebra: Symmetric, SymTridiagonal
 using Distributions: ContinuousUnivariateDistribution, Logistic, Normal,
                      cdf, ccdf, logcdf, logccdf, logpdf, params, quantile
 using Lazy: @forward
