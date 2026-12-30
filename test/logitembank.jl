@@ -40,9 +40,9 @@ using BSplines
         ("slip", GuessAndSlipItemBank(base; slips), scalar_abilities),
         ("certain true", GuessAndSlipItemBank(base; guesses = 1.0), scalar_abilities),
         ("certain false", GuessAndSlipItemBank(base; slips = 1.0), scalar_abilities),
-        ("MIRT 2PL", ItemBankMirt2PL(difficulties, mirt_slopes), vector_abilities),
-        ("MIRT 3PL", ItemBankMirt3PL(difficulties, mirt_slopes, guesses), vector_abilities),
-        ("MIRT 4PL", ItemBankMirt4PL(difficulties, mirt_slopes, guesses, slips), vector_abilities),
+        ("MIRT 2PL", ItemBank2PL(difficulties, mirt_slopes), vector_abilities),
+        ("MIRT 3PL", ItemBank3PL(difficulties, mirt_slopes, guesses), vector_abilities),
+        ("MIRT 4PL", ItemBank4PL(difficulties, mirt_slopes, guesses, slips), vector_abilities),
     ))
 
     cuts = [[-0.4, 0.6], [-0.8, 0.1, 0.9]]
@@ -54,7 +54,7 @@ using BSplines
         ("GPCM", gpcm, vector_abilities),
         ("scalar nominal", NominalItemBank(ranks, slopes, cuts), scalar_abilities),
         ("scalar GPCM", GPCMItemBank(slopes, cuts), scalar_abilities),
-        ("one-row MIRT", ItemBankMirt2PL(difficulties, reshape(slopes, 1, :)),
+        ("one-row MIRT", ItemBank2PL(difficulties, reshape(slopes, 1, :)),
             [[x] for x in scalar_abilities]),
         ("monopoly", MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,
             VectorOfVectors([[0.7], [1.3]])), scalar_abilities),

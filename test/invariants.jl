@@ -45,9 +45,9 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
         push!(fixtures, (name, bank, scalar_points, !(name in ("certain true", "certain false"))))
     end
     for (name, bank) in (
-            ("MIRT 2PL", ItemBankMirt2PL(difficulties, mirt_slopes)),
-            ("MIRT 3PL", ItemBankMirt3PL(difficulties, mirt_slopes, guesses)),
-            ("MIRT 4PL", ItemBankMirt4PL(difficulties, mirt_slopes, guesses, slips)))
+            ("MIRT 2PL", ItemBank2PL(difficulties, mirt_slopes)),
+            ("MIRT 3PL", ItemBank3PL(difficulties, mirt_slopes, guesses)),
+            ("MIRT 4PL", ItemBank4PL(difficulties, mirt_slopes, guesses, slips)))
         push!(fixtures, (name, bank, vector_points, true))
     end
     cuts = [[-0.4, 0.6], [-0.8, 0.1, 0.9]]
@@ -65,7 +65,7 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     end
     push!(fixtures, ("scalar nominal", NominalItemBank(ranks, slopes, cuts), scalar_points, true))
     push!(fixtures, ("scalar GPCM", GPCMItemBank(slopes, cuts), scalar_points, true))
-    push!(fixtures, ("one-row MIRT", ItemBankMirt2PL(difficulties, reshape(slopes, 1, :)),
+    push!(fixtures, ("one-row MIRT", ItemBank2PL(difficulties, reshape(slopes, 1, :)),
         [[x] for x in scalar_points], true))
     # Deterministic polynomial and spline logits, with more than one item.
     monopoly = MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,

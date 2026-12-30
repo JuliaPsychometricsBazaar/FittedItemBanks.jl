@@ -1,75 +1,30 @@
-# TODO: 1PL
+"""
+    ItemBank2PL(difficulties, discriminations)
 
+Build a two-parameter logistic bank. A discrimination vector selects scalar
+abilities. A matrix selects vector abilities, with one column per item, even
+when the matrix has only one row.
 """
-Convenience function to construct an item bank of the standard 2-parameter
-logistic single-dimensional IRT model.
-"""
-function ItemBank2PL(
-        difficulties,
-        discriminations::AbstractVector
-)
+function ItemBank2PL(difficulties, discriminations::AbstractVecOrMat)
     CdfItemBank(std_logistic, DifficultyDiscrimination(difficulties, discriminations))
 end
 
 """
-Convenience function to construct an item bank of the standard 3-parameter
-logistic single-dimensional IRT model.
+    ItemBank3PL(difficulties, discriminations, guesses)
+
+Add a lower asymptote to [`ItemBank2PL`](@ref). Supply one shared guessing
+probability or a vector of per-item probabilities.
 """
-function ItemBank3PL(
-        difficulties,
-        discriminations,
-        guesses
-)
+function ItemBank3PL(difficulties, discriminations, guesses)
     GuessAndSlipItemBank(ItemBank2PL(difficulties, discriminations); guesses)
 end
 
 """
-Convenience function to construct an item bank of the standard 4-parameter
-logistic single-dimensional IRT model.
-The lower and upper asymptotes are `guess` and `1 - slip` for each item.
+    ItemBank4PL(difficulties, discriminations, guesses, slips)
+
+Add lower and upper asymptotes to [`ItemBank2PL`](@ref). Each item has
+limits `guess` and `1 - slip`. Either argument can be a scalar or a vector.
 """
-function ItemBank4PL(
-        difficulties,
-        discriminations,
-        guesses,
-        slips
-)
+function ItemBank4PL(difficulties, discriminations, guesses, slips)
     GuessAndSlipItemBank(ItemBank2PL(difficulties, discriminations); guesses, slips)
-end
-
-"""
-Convenience function to construct an item bank of the standard 2-parameter
-logistic MIRT model.
-"""
-function ItemBankMirt2PL(
-        difficulties,
-        discriminations::AbstractMatrix
-)
-    CdfItemBank(std_logistic, DifficultyDiscrimination(difficulties, discriminations))
-end
-
-"""
-Convenience function to construct an item bank of the standard 3-parameter
-logistic MIRT model.
-"""
-function ItemBankMirt3PL(
-        difficulties,
-        discriminations,
-        guesses
-)
-    GuessAndSlipItemBank(ItemBankMirt2PL(difficulties, discriminations); guesses)
-end
-
-"""
-Convenience function to construct an item bank of the standard 4-parameter
-logistic MIRT model.
-The lower and upper asymptotes are `guess` and `1 - slip` for each item.
-"""
-function ItemBankMirt4PL(
-        difficulties,
-        discriminations,
-        guesses,
-        slips
-)
-    GuessAndSlipItemBank(ItemBankMirt2PL(difficulties, discriminations); guesses, slips)
 end

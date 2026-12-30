@@ -6,7 +6,6 @@ using ArraysOfArrays: VectorOfVectors
 using BSplines
 
 import ..ItemBank2PL, ..ItemBank3PL, ..ItemBank4PL
-import ..ItemBankMirt2PL, ..ItemBankMirt3PL, ..ItemBankMirt4PL
 import ..AbstractItemBank, ..DomainType, ..OneDimContinuousDomain, ..VectorContinuousDomain, ..domdims
 import ..ResponseType, ..BooleanResponse, ..MultinomialResponse
 import ..GuessAndSlipItemBank, ..CdfItemBank, ..ResponseItemBank, ..Softmax, ..std_logistic

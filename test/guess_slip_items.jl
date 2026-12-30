@@ -5,7 +5,7 @@ using FittedItemBanks: guess_slip_indicators, subset, subset_view, Fill
 
 @testset "fixed, per-item and omitted asymptotes" begin
     b, a = [0.0, -0.5], [1.5, 0.75]
-    for (inner, θ) in ((ItemBank2PL(b, a), 0.5), (ItemBankMirt2PL(b, [a'; 0.1 0.2]), [0.5, -0.3]))
+    for (inner, θ) in ((ItemBank2PL(b, a), 0.5), (ItemBank2PL(b, [a'; 0.1 0.2]), [0.5, -0.3]))
         for guesses in (nothing, 0.25f0, Float32[0.1, 0.2]), slips in (nothing, 0.05, [0.1, 0.15])
             bank = GuessAndSlipItemBank(inner; guesses, slips)
             @test bank.inner_bank === inner
@@ -72,7 +72,7 @@ end
     for (name, bank, abilities) in (
             ("unidimensional", ItemBank4PL([0.0], [1.5], guesses, slips),
                 (-1000.0, 0.0, 1000.0)),
-            ("MIRT", ItemBankMirt4PL([0.0], [1.5; 0.5;;], guesses, slips),
+            ("MIRT", ItemBank4PL([0.0], [1.5; 0.5;;], guesses, slips),
                 ([-1000.0, -1000.0], [0.0, 0.0], [1000.0, 1000.0])))
         @testset "$name" begin
             ir = ItemResponse(bank, 1)
@@ -88,10 +88,9 @@ end
     mixed = ItemBank4PL([0.0], [1.5], Float32[0.25], [0.1])
     @test resp(ItemResponse(mixed, 1), 0.0) ≈ 0.575
 
-    for (three, four, a) in ((ItemBank3PL, ItemBank4PL, [1.5]),
-            (ItemBankMirt3PL, ItemBankMirt4PL, [1.5; 0.5;;]))
-        @test three([0.0], a, 0.2).guesses isa Fill
-        bank = four([0.0], a, 0.2, [0.1])
+    for a in ([1.5], [1.5;;], [1.5; 0.5;;])
+        @test ItemBank3PL([0.0], a, 0.2).guesses isa Fill
+        bank = ItemBank4PL([0.0], a, 0.2, [0.1])
         @test bank.inner_bank isa CdfItemBank
         @test item_params(bank, 1).guess == 0.2
         @test item_params(bank, 1).slip == 0.1

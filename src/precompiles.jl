@@ -5,7 +5,7 @@ using PrecompileTools: @setup_workload, @compile_workload
 
     for (model, args) in (
             (ItemBank2PL, ()), (ItemBank3PL, ()), (ItemBank4PL, ()),
-            (ItemBankMirt2PL, (2,)), (ItemBankMirt3PL, (2,)), (ItemBankMirt4PL, (2,)),
+            (ItemBank2PL, (2,)), (ItemBank3PL, (2,)), (ItemBank4PL, (2,)),
             (GRMItemBank, ()), (GRMItemBank, (2,)),
             (GPCMItemBank, ()), (GPCMItemBank, (2,)),
             (NominalItemBank, ()), (NominalItemBank, (2,)),

@@ -7,7 +7,10 @@ is shorthand for `ResponseItemBank(BinaryCdf(dist), p)`.
 
 ## High-level item banks
 
-The high-level item banks provide shortcuts for common IRT parameterisations.
+Use `ItemBank2PL`, `ItemBank3PL` and `ItemBank4PL` for both scalar and vector
+abilities. Replace the former `ItemBankMirt2PL`, `ItemBankMirt3PL` and
+`ItemBankMirt4PL` calls with the same arguments passed to these constructors.
+A discrimination matrix selects MIRT, even if it has just one row.
 
 ```@autodocs
 Modules = [FittedItemBanks]

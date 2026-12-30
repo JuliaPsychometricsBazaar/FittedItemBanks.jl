@@ -4,8 +4,8 @@ using Test, Random, FittedItemBanks, FittedItemBanks.DummyData
     n, m = 6, 9
     for (model, args, dims, outcome) in (
             (ItemBank2PL, (), 0, Bool), (ItemBank3PL, (), 0, Bool),
-            (ItemBank4PL, (), 0, Bool), (ItemBankMirt2PL, (1,), 1, Bool),
-            (ItemBankMirt3PL, (2,), 2, Bool), (ItemBankMirt4PL, (3,), 3, Bool),
+            (ItemBank4PL, (), 0, Bool), (ItemBank2PL, (1,), 1, Bool),
+            (ItemBank3PL, (2,), 2, Bool), (ItemBank4PL, (3,), 3, Bool),
             (GRMItemBank, (), 0, Int), (GPCMItemBank, (), 0, Int),
             (NominalItemBank, (), 0, Int), (GRMItemBank, (2,), 2, Int),
             (GPCMItemBank, (1,), 1, Int), (NominalItemBank, (2,), 2, Int),
@@ -35,14 +35,14 @@ end
 
 @testset "supplied abilities and deterministic outcomes" begin
     scalar = ItemBank2PL([0.0, 0.0], [1.0, -1.0])
-    multi = ItemBankMirt2PL([0.0, 0.0], [1.0 -1.0; 1.0 1.0])
+    multi = ItemBank2PL([0.0, 0.0], [1.0 -1.0; 1.0 1.0])
     θ = [-1000.0, 1000.0]
     @test dummy_responses(scalar, θ) == Bool[0 1; 1 0]
     @test dummy_responses(multi, [-1000.0 1000.0; 0.0 0.0]) == Bool[0 1; 1 0]
     @test_throws DimensionMismatch dummy_responses(scalar, reshape(θ, 1, :))
     @test_throws DimensionMismatch dummy_responses(multi, θ)
     @test_throws DimensionMismatch dummy_responses(multi, reshape(θ, 1, :))
-    @test_throws DimensionMismatch dummy_responses(ItemBankMirt2PL([0.0], [1.0;;]), θ)
+    @test_throws DimensionMismatch dummy_responses(ItemBank2PL([0.0], [1.0;;]), θ)
     steps = Thresholds([[-100.0, 100.0], [0.0], [-200.0, -100.0, 100.0]])
     for model in (GRMItemBank, GPCMItemBank)
         bank = model(steps)

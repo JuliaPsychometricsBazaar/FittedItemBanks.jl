@@ -22,30 +22,20 @@ function dummy_predictor(rng::AbstractRNG, ::Type{SlopeIntercept}, n,
     convert(SlopeIntercept, dummy_predictor(rng, DifficultyDiscrimination, n, dims))
 end
 
-function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank2PL), n)
-    CdfItemBank(std_logistic, dummy_predictor(rng, DifficultyDiscrimination, n))
-end
-
-function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt2PL), n, dims::Integer)
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank2PL), n,
+        dims::Union{Nothing, Integer} = nothing)
     CdfItemBank(std_logistic, dummy_predictor(rng, DifficultyDiscrimination, n, dims))
 end
 
-function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank3PL), n)
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank3PL), n,
+        dims::Union{Nothing, Integer} = nothing)
     guesses = dummy_guesses(rng, n)
-    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBank2PL, n); guesses)
+    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBank2PL, n, dims); guesses)
 end
 
-function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt3PL), n, dims::Integer)
+function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank4PL), n,
+        dims::Union{Nothing, Integer} = nothing)
     guesses = dummy_guesses(rng, n)
-    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBankMirt2PL, n, dims); guesses)
-end
-
-function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBank4PL), n)
-    guesses, slips = dummy_guesses(rng, n), dummy_slips(rng, n)
-    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBank2PL, n); guesses, slips)
-end
-
-function dummy_item_bank(rng::AbstractRNG, ::typeof(ItemBankMirt4PL), n, dims::Integer)
-    guesses, slips = dummy_guesses(rng, n), dummy_slips(rng, n)
-    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBankMirt2PL, n, dims); guesses, slips)
+    slips = dummy_slips(rng, n)
+    GuessAndSlipItemBank(dummy_item_bank(rng, ItemBank2PL, n, dims); guesses, slips)
 end

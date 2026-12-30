@@ -49,9 +49,8 @@ function test_domain(
 end
 
 @testset "dummy binary banks" begin
-    for (model, dims, ppi) in ((ItemBank2PL, 0, 2), (ItemBank3PL, 0, 3), (ItemBank4PL, 0, 4),
-            (ItemBankMirt2PL, 2, 2), (ItemBankMirt3PL, 2, 3), (ItemBankMirt4PL, 2, 4))
-        @testset "$model" begin
+    for (model, ppi) in ((ItemBank2PL, 2), (ItemBank3PL, 3), (ItemBank4PL, 4)), dims in (0, 1, 2)
+        @testset "$model, dims=$dims" begin
             args = dims == 0 ? () : (dims,)
             bank = dummy_item_bank(Xoshiro(42), model, 4, args...)
             @test length(bank) == 4
@@ -71,7 +70,7 @@ end
         end
     end
     @test length(dummy_item_bank(ItemBank2PL, 3)) == 3
-    @test_throws ArgumentError dummy_item_bank(ItemBankMirt2PL, 3, 0)
+    @test_throws ArgumentError dummy_item_bank(ItemBank2PL, 3, 0)
 end
 
 @testset "dummy categorical banks" begin

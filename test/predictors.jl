@@ -112,7 +112,7 @@ end
 end
 
 @testset "MIRT projection and descriptions" begin
-    bank = ItemBankMirt2PL([0.5], [2.0; 1.0;;])
+    bank = ItemBank2PL([0.5], [2.0; 1.0;;])
     alternate = reparameterize(SlopeIntercept, bank)
     @test spec_description_short(bank) == "2PL MIRT 2D"
     @test spec_description_slug(alternate) == "2pl_mirt_2d"
