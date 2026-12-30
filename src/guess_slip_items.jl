@@ -185,18 +185,20 @@ end
 
 log_resp(ir::ItemResponse{<:GuessAndSlipItemBank}, θ) = log_resp(ir, true, θ)
 
-function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank})
-    all(_omitted_asymptotes(ir.item_bank)) && return log_resp_vec(inner_item_response(ir))
+function _prepare_log_transform(ir::ItemResponse{<:GuessAndSlipItemBank})
     guess = ir.item_bank.guesses[ir.index]
     slip = ir.item_bank.slips[ir.index]
     log_guess, log_slip = log(float(guess)), log(float(slip))
     log_scale = log(float(irf_size(guess, slip)))
+    pair -> SVector(_log_transform_irf_logs(log_slip, log_scale, pair[1]),
+        _log_transform_irf_logs(log_guess, log_scale, pair[2]))
+end
+
+function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank})
     inner = log_resp_vec(inner_item_response(ir))
-    θ -> begin
-        pair = @inline inner(θ)
-        SVector(_log_transform_irf_logs(log_slip, log_scale, pair[1]),
-            _log_transform_irf_logs(log_guess, log_scale, pair[2]))
-    end
+    all(_omitted_asymptotes(ir.item_bank)) && return inner
+    transform = _prepare_log_transform(ir)
+    θ -> transform(@inline inner(θ))
 end
 
 @inline function log_resp_vec(ir::ItemResponse{<:GuessAndSlipItemBank}, θ)

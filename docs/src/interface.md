@@ -122,18 +122,46 @@ categories. [`Softmax`](@ref) uses `K` logits and has information
 [`expected_item_information`](@ref) evaluates the product directly, so you only
 need [`response_information`](@ref) when working with the scores themselves.
 
-### Choosing an AD backend
+### Choosing a differentiation strategy
 
-Pass a DifferentiationInterface backend as the last argument to select it for
-missing derivatives. For example, with DifferentiationInterface and ForwardDiff
-loaded, use `expected_item_information(ir, θ, AutoForwardDiff())`. Analytical
-methods still apply. In a [`ResponseItemBank`](@ref), a custom predictor and
-a custom response function can each use AD independently. The fallback for
-other banks differentiates [`log_resp_vec`](@ref) with respect to ability.
-For observed information the backend must support second derivatives of
-[`log_resp`](@ref) for the chosen outcome.
+The `strategy` argument to [`expected_item_information`](@ref) controls which
+derivatives to compute automatically. The backend determines how to compute
+them. For example, compare the analytical result for the graded response
+model above with two independent AD calculations.
+
+```@example information
+item = ItemResponse(bank, 1)
+analytical = expected_item_information(item, θ; strategy = AnalyticalOnly())
+whole = expected_item_information(item, θ; strategy = AutomaticOnly())
+parts = expected_item_information(item, θ; strategy = ComponentwiseAutomatic())
+@assert analytical ≈ whole && analytical ≈ parts
+analytical
+```
+
+For this item, `AutomaticOnly()` differentiates all log probabilities in one
+call at `θ`. `ComponentwiseAutomatic()` differentiates the linear projection
+at `θ`, the threshold subtraction at the projected ability, and the cumulative
+response function at the vector of boundary scores. It combines those
+derivatives by the chain rule.
+
+Use the default `PreferAnalytical()` to mix analytical methods and AD. For
+example, a custom predictor can use AD while the response function uses an
+analytical method. Use `AnalyticalOnly()` to detect missing derivatives.
+
+Pass a DifferentiationInterface backend independently of the strategy.
+For example, with DifferentiationInterface and ForwardDiff loaded, use
+`expected_item_information(item, θ, AutoForwardDiff(); strategy = AutomaticOnly())`.
+Omitting the strategy keeps the analytical methods enabled. Load ForwardDiff
+to supply the default backend if AD is needed.
+
+Observed information uses the second derivative or Hessian of
+[`log_resp`](@ref) for the selected outcome. It accepts a backend directly.
 
 ```@docs
+PreferAnalytical
+AnalyticalOnly
+AutomaticOnly
+ComponentwiseAutomatic
 response_information
 expected_item_information
 observed_item_information

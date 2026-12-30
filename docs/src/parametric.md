@@ -169,9 +169,10 @@ expected_item_information(ItemResponse(wrapped, 1), 1.0)
 FittedItemBanks.predictor_value_and_derivative
 ```
 
-The final argument is the requested AD backend, or `nothing` for the default.
-An analytical implementation can ignore it. A predictor that delegates to
-other predictors should pass it on to them. To supply analytical information
+The final argument carries the requested AD backend, `nothing` for the default,
+or a marker that disables AD under [`AnalyticalOnly`](@ref). An analytical
+implementation can ignore it. A predictor that delegates to other predictors
+should pass it on unchanged. To supply analytical information
 for a custom response function, implement
 `response_information(r::MyResponse, η, backend)`. Otherwise the package
 differentiates [`FittedItemBanks.log_response_probabilities`](@ref) with

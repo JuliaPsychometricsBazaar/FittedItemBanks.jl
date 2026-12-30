@@ -1,9 +1,52 @@
+abstract type DifferentiationStrategy end
+
+"""
+    PreferAnalytical()
+
+Use analytical methods wherever available and automatic differentiation (AD)
+for missing derivatives. This is the default for [`expected_item_information`](@ref).
+"""
+struct PreferAnalytical <: DifferentiationStrategy end
+
+"""
+    AnalyticalOnly()
+
+Require analytical methods throughout [`expected_item_information`](@ref).
+Throw an `ArgumentError` at the first component that would need AD.
+"""
+struct AnalyticalOnly <: DifferentiationStrategy end
+
+"""
+    AutomaticOnly()
+
+Compute [`expected_item_information`](@ref) by differentiating the complete
+[`log_resp_vec`](@ref) evaluator with respect to ability.
+"""
+struct AutomaticOnly <: DifferentiationStrategy end
+
+"""
+    ComponentwiseAutomatic()
+
+Use AD separately for each predictor stage, response function and guess/slip
+transformation, then combine derivatives by the chain rule. A bank without
+exposed components is differentiated as a single function.
+"""
+struct ComponentwiseAutomatic <: DifferentiationStrategy end
+
 # Resolve the default only when a calculation actually needs AD. ForwardDiffExt
 # specializes this method for `nothing` when ForwardDiff is loaded.
 function _ad_backend(backend)
     isnothing(backend) && throw(ArgumentError(
         "Load ForwardDiff or pass a DifferentiationInterface backend for this derivative."))
     backend
+end
+
+# Pass a disabled backend through the existing analytical extension methods.
+# The default backend must never be resolved on this path.
+struct _NoAD end
+_fallback_backend(backend, component) = _ad_backend(backend)
+function _fallback_backend(::_NoAD, component)
+    throw(ArgumentError("AnalyticalOnly() requires an analytical method for $(typeof(component))"))
 end
 
 """
@@ -21,8 +64,11 @@ ForwardDiff to enable the default backend.
 predictor_value_and_derivative(p, i, θ) = predictor_value_and_derivative(p, i, θ, nothing)
 
 function predictor_value_and_derivative(p, i, θ, backend)
+    _ad_predictor(p, i, θ, _fallback_backend(backend, p))
+end
+
+function _ad_predictor(p, i, θ, backend)
     f = _prepare_predictor(p, i)
-    backend = _ad_backend(backend)
     if θ isa Number
         DI.value_and_derivative(f, backend, θ)
     elseif ScoreType(p) isa ScalarScore
@@ -61,11 +107,14 @@ end
 
 predictor_value_and_derivative(p::NominalScores, i, θ, backend) = p(i, θ), p.ranks[i]
 
+# Two vectors represent a scalar intermediate between vector input and output.
+_chain(dz, dx) = dz * dx
+_chain(dz::AbstractVector, dx::AbstractVector) = dz * dx'
+
 function predictor_value_and_derivative(p::ComposedPredictor, i, θ, backend)
     x, dx = predictor_value_and_derivative(p.inner, i, θ, backend)
     z, dz = predictor_value_and_derivative(p.outer, i, x, backend)
-    # A vector of outer slopes times an inner gradient is an outer product.
-    z, dz isa AbstractVector && dx isa AbstractVector ? dz * dx' : dz * dx
+    z, _chain(dz, dx)
 end
 
 function predictor_value_and_derivative(p::ComposedPredictor{CumulativeScores}, i, θ, backend)
@@ -83,11 +132,8 @@ function _score_information(logp, J)
     weighted' * weighted
 end
 
-function _ad_information(f, x, backend)
-    ad = _ad_backend(backend)
-    logp, J = x isa Number ? DI.value_and_derivative(f, ad, x) : DI.value_and_jacobian(f, ad, x)
-    _score_information(logp, J)
-end
+_ad_log_response(f, x::Number, ad) = DI.value_and_derivative(f, ad, x)
+_ad_log_response(f, x::AbstractVector, ad) = DI.value_and_jacobian(f, ad, x)
 
 """
     response_information(r, η[, backend])
@@ -104,7 +150,8 @@ See [`expected_item_information`](@ref) for backend selection.
 response_information(r, η) = response_information(r, η, nothing)
 
 function response_information(r, η, backend)
-    _ad_information(x -> log_response_probabilities(r, x), η, backend)
+    ad = _fallback_backend(backend, r)
+    _score_information(_ad_log_response(x -> log_response_probabilities(r, x), η, ad)...)
 end
 
 # For a binary response the information on the score scale is f²/(p*q).
@@ -180,37 +227,88 @@ function _pullback_information(r::CumulativeCdf, η, J, backend)
 end
 
 """
-    expected_item_information(ir::ItemResponse, θ[, backend])
+    expected_item_information(ir::ItemResponse, θ[, backend]; strategy = PreferAnalytical())
+    expected_item_information(ir::ItemResponse, θ, strategy::DifferentiationStrategy[, backend])
 
 Compute Fisher information about ability from one response to item `ir`.
 Return a scalar for scalar ability or a square matrix for vector ability.
 The response probabilities must be differentiable at `θ`. Categories of zero
 probability contribute zero.
 
-[`ResponseItemBank`](@ref) combines [`predictor_value_and_derivative`](@ref)
-and [`response_information`](@ref). Analytical methods take precedence. An
-optional DifferentiationInterface backend supplies missing component derivatives
-or differentiates [`log_resp_vec`](@ref) for other differentiable banks.
-Load ForwardDiff to enable the default backend when needed.
+[`PreferAnalytical`](@ref) combines [`predictor_value_and_derivative`](@ref)
+and [`response_information`](@ref) for a [`ResponseItemBank`](@ref), using AD
+for missing derivatives. Choose [`AnalyticalOnly`](@ref) to forbid AD,
+[`AutomaticOnly`](@ref) to differentiate the entire bank, or
+[`ComponentwiseAutomatic`](@ref) to differentiate each component separately.
+Pass a DifferentiationInterface backend or load ForwardDiff to enable the
+default backend. The backend is consulted only when the strategy requires AD.
 See also [`observed_item_information`](@ref).
 """
-expected_item_information(ir::ItemResponse, θ) = expected_item_information(ir, θ, nothing)
-expected_item_information(ir::ItemResponse, θ, backend) =
-    _ad_information(log_resp_vec(ir), θ, backend)
+function expected_item_information(ir::ItemResponse, θ, backend = nothing;
+        strategy::DifferentiationStrategy = PreferAnalytical())
+    _expected_information(strategy, ir, θ, backend)
+end
 
-expected_item_information(ir::ItemResponse{<:LogItemBank}, θ, backend) =
-    expected_item_information(inner_item_response(ir), θ, backend)
+expected_item_information(ir::ItemResponse, θ, strategy::DifferentiationStrategy, backend = nothing) =
+    _expected_information(strategy, ir, θ, backend)
 
-function expected_item_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
+_expected_information(::PreferAnalytical, ir, θ, backend) = _model_information(ir, θ, backend)
+_expected_information(::AnalyticalOnly, ir, θ, backend) = _model_information(ir, θ, _NoAD())
+
+function _expected_information(::AutomaticOnly, ir, θ, backend)
+    _score_information(_ad_log_response(log_resp_vec(ir), θ, _ad_backend(backend))...)
+end
+
+function _expected_information(::ComponentwiseAutomatic, ir, θ, backend)
+    _score_information(_component_log_response(ir, θ, _ad_backend(backend))...)
+end
+
+# Force AD at the leaves, including the vector-to-vector CumulativeScores
+# transformation. Do not dispatch to a component's analytical derivative.
+_component_predictor(p, i, θ, ad) = _ad_predictor(p, i, θ, ad)
+function _component_predictor(p::ComposedPredictor, i, θ, ad)
+    x, dx = _component_predictor(p.inner, i, θ, ad)
+    z, dz = _component_predictor(p.outer, i, x, ad)
+    z, _chain(dz, dx)
+end
+
+_component_log_response(ir, θ, ad) = _ad_log_response(log_resp_vec(ir), θ, ad)
+_component_log_response(ir::ItemResponse{<:LogItemBank}, θ, ad) =
+    _component_log_response(inner_item_response(ir), θ, ad)
+
+function _component_log_response(ir::ItemResponse{<:ResponseItemBank}, θ, ad)
+    bank = ir.item_bank
+    η, J = _component_predictor(bank.predictor, ir.index, θ, ad)
+    f = x -> log_response_probabilities(bank.response_function, x)
+    logp, D = _ad_log_response(f, η, ad)
+    logp, _chain(D, J)
+end
+
+function _component_log_response(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, ad)
+    inner, J = _component_log_response(inner_item_response(ir), θ, ad)
+    all(_omitted_asymptotes(ir.item_bank)) && return inner, J
+    logp, D = _ad_log_response(_prepare_log_transform(ir), inner, ad)
+    logp, D * J
+end
+
+function _model_information(ir, θ, backend)
+    ad = _fallback_backend(backend, ir.item_bank)
+    _score_information(_ad_log_response(log_resp_vec(ir), θ, ad)...)
+end
+
+_model_information(ir::ItemResponse{<:LogItemBank}, θ, backend) =
+    _model_information(inner_item_response(ir), θ, backend)
+
+function _model_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
     bank = ir.item_bank
     η, J = predictor_value_and_derivative(bank.predictor, ir.index, θ, backend)
     _pullback_information(bank.response_function, η, J, backend)
 end
 
-function expected_item_information(ir::ItemResponse{<:GuessAndSlipItemBank{<:CdfItemBank}}, θ, backend)
+function _model_information(ir::ItemResponse{<:GuessAndSlipItemBank{<:CdfItemBank}}, θ, backend)
     bank, i = ir.item_bank, ir.index
     if all(_omitted_asymptotes(bank))
-        return expected_item_information(inner_item_response(ir), θ, backend)
+        return _model_information(inner_item_response(ir), θ, backend)
     end
     inner = bank.inner_bank
     η, J = predictor_value_and_derivative(inner.predictor, i, θ, backend)

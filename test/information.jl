@@ -176,6 +176,10 @@ function DI.value_and_jacobian(f, backend::RecordingBackend, x)
     push!(backend.inputs, x)
     DI.value_and_jacobian(f, DI.AutoForwardDiff(), x)
 end
+function DI.value_and_gradient(f, backend::RecordingBackend, x)
+    push!(backend.inputs, x)
+    DI.value_and_gradient(f, DI.AutoForwardDiff(), x)
+end
 
 struct CubicScore end
 (::CubicScore)(i, x) = x^3
@@ -234,4 +238,98 @@ FittedItemBanks.response_information(::AnalyticalLogit, η, backend) =
     @test backend.inputs == [2θ]
     @test observed_item_information(ir, true, θ, DI.AutoForwardDiff()) ≈
           observed_item_information(ir, true, θ)
+end
+
+@testset "expected information strategies" begin
+    backend = RecordingBackend(Any[])
+    θ = 0.25
+    projection = LinearProjection([2.0])
+    cubic = ComposedPredictor(CubicScore(), projection)
+    link = BinaryCdf(Logistic())
+    for (p, r, missing_inputs) in (
+            (projection, link, Any[]),
+            (projection, CustomLogit(), [2θ]),
+            (cubic, link, [2θ]),
+            (cubic, CustomLogit(), [2θ, (2θ)^3]))
+        ir = ItemResponse(ResponseItemBank(r, p), 1)
+        reference = expected_item_information(ir, θ)
+        empty!(backend.inputs)
+        @test expected_item_information(ir, θ, backend; strategy = PreferAnalytical()) ≈ reference
+        @test backend.inputs == missing_inputs
+
+        empty!(backend.inputs)
+        if isempty(missing_inputs)
+            @test expected_item_information(ir, θ, backend; strategy = AnalyticalOnly()) ≈ reference
+        else
+            @test_throws ArgumentError expected_item_information(ir, θ, backend;
+                strategy = AnalyticalOnly())
+        end
+        @test isempty(backend.inputs)
+
+        @test expected_item_information(ir, θ, backend; strategy = AutomaticOnly()) ≈ reference
+        @test backend.inputs == [θ]
+        empty!(backend.inputs)
+        @test expected_item_information(ir, θ, backend; strategy = ComponentwiseAutomatic()) ≈ reference
+        @test backend.inputs == (p === projection ? [θ, 2θ] : [θ, 2θ, (2θ)^3])
+    end
+
+    # Whole-bank AD sees only ability. Componentwise AD sees the projection,
+    # threshold subtraction, cumulative summation and softmax in that order.
+    x = [0.2, -0.5]
+    bank = GPCMItemBank(; thresholds = [-0.5, 0.1, 0.7], discriminations = [1.2; -0.3;;])
+    ir = ItemResponse(bank, 1)
+    reference = expected_item_information(ir, x)
+    empty!(backend.inputs)
+    @test expected_item_information(ir, x, AnalyticalOnly(), backend) ≈ reference
+    @test isempty(backend.inputs)
+    @test expected_item_information(ir, x, AutomaticOnly(), backend) ≈ reference
+    @test backend.inputs == [x]
+    empty!(backend.inputs)
+    @test expected_item_information(ir, x, ComponentwiseAutomatic(), backend) ≈ reference
+    p = bank.predictor
+    @test backend.inputs == Any[x, p.inner.inner(1, x), p.inner(1, x), p(1, x)]
+
+    # A logarithmic wrapper preserves log probabilities. The guess/slip
+    # transformation has its own Jacobian with respect to the inner log pair.
+    base = ItemBank2PL([0.1], [1.2; -0.3;;])
+    wrapped = LogItemBank(GuessAndSlipItemBank(base; guesses = 0.2, slips = 0.1))
+    ir = ItemResponse(wrapped, 1)
+    reference = expected_item_information(ir, x, AnalyticalOnly())
+    empty!(backend.inputs)
+    @test expected_item_information(ir, x, AutomaticOnly(), backend) ≈ reference
+    @test backend.inputs == [x]
+    empty!(backend.inputs)
+    @test expected_item_information(ir, x, ComponentwiseAutomatic(), backend) ≈ reference
+    @test backend.inputs == Any[x, base.predictor(1, x), log_resp_vec(ItemResponse(base, 1), x)]
+
+    # A smoothed grid has no predictor/response decomposition.
+    points = DichotomousPointsItemBank([-1.0, 1.0], [0.1; 0.9;;])
+    smooth = DichotomousSmoothedItemBank(points, KernelSmoother(gauss_kern, [0.7]))
+    ir = ItemResponse(smooth, 1)
+    empty!(backend.inputs)
+    @test_throws ArgumentError expected_item_information(ir, θ, AnalyticalOnly(), backend)
+    @test isempty(backend.inputs)
+    for strategy in (PreferAnalytical(), AutomaticOnly(), ComponentwiseAutomatic())
+        empty!(backend.inputs)
+        @test expected_item_information(ir, θ, backend; strategy) ≈ expected_item_information(ir, θ)
+        @test backend.inputs == [θ]
+    end
+end
+
+@testset "strategy agreement with the default backend" begin
+    curve = MonotonicPolynomial([0.1], [[1.0, 0.0, 0.2]])
+    for (a, θ) in (([1.2], 0.3), ([1.2; -0.5; 0.7;;], [0.3, 0.1, -0.2]))
+        for bank in (CdfItemBank(Normal(), ComposedPredictor(curve, LinearProjection(a))),
+                GRMItemBank(; thresholds = [-0.7, 0.2], discriminations = a),
+                NominalItemBank(; ranks = [[1.0, -1.0, 0.2]],
+                    cut_points = [[0.1, 0.3, -0.5]], discriminations = a),
+                ItemBank4PL([0.1], a, 0.2, 0.1), ItemBank4PL([0.1], a, 1.0, 0.0))
+            ir = ItemResponse(bank, 1)
+            reference = expected_item_information(ir, θ)
+            for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(),
+                    ComponentwiseAutomatic())
+                @test expected_item_information(ir, θ; strategy) ≈ reference
+            end
+        end
+    end
 end
