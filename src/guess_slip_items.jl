@@ -52,7 +52,9 @@ ConstructionBase.constructorof(::Type{<:GuessAndSlipItemBank}) =
 
 function irf_size(guess, slip)
     guess, slip = promote(guess, slip)
-    return one(guess) - guess - slip
+    # Keep both outcomes symmetric and preserve zero when guess + slip == 1.
+    # Sequential subtraction can give a negative scale for e.g. 0.8 and 0.2.
+    return one(guess) - (guess + slip)
 end
 
 @inline function transform_irf_y(guess, slip, y)

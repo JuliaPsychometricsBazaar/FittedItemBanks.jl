@@ -291,13 +291,27 @@ function _component_log_response(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, a
     logp, D * J
 end
 
-function _model_information(ir, θ, backend)
+_model_information(ir, θ, backend) = last(_logp_and_information(ir, θ, backend))
+
+# Carry log probabilities through nested Boolean wrappers so each predictor
+# (or opaque bank's AD fallback) is evaluated just once.
+function _logp_and_information(ir, θ, backend)
     ad = _fallback_backend(backend, ir.item_bank)
-    _score_information(_ad_log_response(log_resp_vec(ir), θ, ad)...)
+    logp, J = _ad_log_response(log_resp_vec(ir), θ, ad)
+    logp, _score_information(logp, J)
 end
 
 _model_information(ir::ItemResponse{<:LogItemBank}, θ, backend) =
     _model_information(inner_item_response(ir), θ, backend)
+_logp_and_information(ir::ItemResponse{<:LogItemBank}, θ, backend) =
+    _logp_and_information(inner_item_response(ir), θ, backend)
+
+function _logp_and_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
+    bank = ir.item_bank
+    η, J = predictor_value_and_derivative(bank.predictor, ir.index, θ, backend)
+    r = bank.response_function
+    log_response_probabilities(r, η), _pullback_information(r, η, J, backend)
+end
 
 function _model_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
     bank = ir.item_bank
@@ -339,20 +353,27 @@ function _model_information(ir::ItemResponse{<:NominalScoreBank}, θ, backend)
     _rank_information(scores(i, z), scores.ranks[i], gradient)
 end
 
-function _model_information(ir::ItemResponse{<:GuessAndSlipItemBank{<:CdfItemBank}}, θ, backend)
+function _logp_and_information(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, backend)
     bank, i = ir.item_bank, ir.index
-    if all(_omitted_asymptotes(bank))
-        return _model_information(inner_item_response(ir), θ, backend)
-    end
-    inner = bank.inner_bank
-    η, J = predictor_value_and_derivative(inner.predictor, i, θ, backend)
+    inner = inner_item_response(ir)
     g, s = bank.guesses[i], bank.slips[i]
+    iszero(g) && iszero(s) && return _logp_and_information(inner, θ, backend)
     scale = irf_size(g, s)
-    r = inner.response_function
-    lq, lp = log_response_probabilities(r, η)
-    pair = (_log_transform_irf(s, scale, lq), _log_transform_irf(g, scale, lp))
-    info = _binary_information(pair, log(float(scale)) + logpdf(r.distribution, η))
-    _pullback_information(info, J)
+    if iszero(scale)
+        # A constant item needs no derivative, even for an opaque inner bank.
+        T = promote_type(typeof(float(scale)), eltype(θ))
+        pair = SVector(log(T(s)), log(T(g)))
+        return pair, θ isa Number ? zero(T) : zeros(T, length(θ), length(θ))
+    end
+
+    logp, info = _logp_and_information(inner, θ, backend)
+    pair = _prepare_log_transform(ir)(logp)
+    # For P = g + scale*p, multiply by (scale*p/P) * (scale*q/Q).
+    # Keep each ratio in log space and avoid 0/0 for deterministic inputs.
+    any(==(-Inf), logp) && return pair, zero(info)
+    logscale = log(float(scale))
+    factor = exp((logscale + logp[1] - pair[1]) + (logscale + logp[2] - pair[2]))
+    pair, factor * info
 end
 
 """

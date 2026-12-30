@@ -1,6 +1,6 @@
 using Test, FittedItemBanks
 using FittedItemBanks: predictor_value_and_derivative, gauss_kern
-using Distributions: Logistic, Normal
+using Distributions: Logistic, Normal, Uniform
 using BSplines: BSplineBasis
 using LinearAlgebra: eigmin, Symmetric, SymTridiagonal, Diagonal
 import DifferentiationInterface as DI
@@ -374,4 +374,70 @@ end
           expected_item_information(ir, 0.4, AutomaticOnly())
     @test backend.inputs == [0.4]
     @test_throws ArgumentError expected_item_information(ir, 0.4, AnalyticalOnly())
+end
+
+# A Boolean link with no distribution field. Its logit difference is 2η.
+struct BinarySoftmax <: FittedItemBanks.AbstractResponseFunction end
+FittedItemBanks.ResponseType(::BinarySoftmax) = BooleanResponse()
+FittedItemBanks.log_response_probabilities(::BinarySoftmax, η) =
+    FittedItemBanks.log_response_probabilities(Softmax(), [-η, η])
+FittedItemBanks.response_information(r::BinarySoftmax, η, backend) =
+    4 * exp(sum(FittedItemBanks.log_response_probabilities(r, η)))
+
+@testset "compositional guess/slip information" begin
+    for (a, θ) in (([1.2], 0.3), ([1.2; -0.5; 0.7;;], [0.3, 0.1, -0.2]))
+        base = ItemBank2PL([0.1], a)
+        for bank in (LogItemBank(base), GuessAndSlipItemBank(base; guesses = 0.15, slips = 0.05),
+                ResponseItemBank(BinarySoftmax(), LinearProjection(a)))
+            inner = ItemResponse(bank, 1)
+            ir = ItemResponse(GuessAndSlipItemBank(bank; guesses = [0.2], slips = 0.1), 1)
+            p = exp.(log_resp_vec(inner, θ))
+            P = [0.1, 0.2] .+ 0.7 .* p
+            expected = 0.7^2 * prod(p) / prod(P) * expected_item_information(inner, θ)
+            for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(),
+                    ComponentwiseAutomatic())
+                @test expected_item_information(ir, θ; strategy) ≈ expected
+            end
+        end
+        # A constant outer response has zero information of the correct shape.
+        constant = ItemResponse(GuessAndSlipItemBank(LogItemBank(base);
+            guesses = 0.25, slips = 0.75), 1)
+        @test expected_item_information(constant, θ, AnalyticalOnly()) ==
+              zero(expected_item_information(ItemResponse(base, 1), θ))
+    end
+
+    # An opaque bank needs only one AD call on its own evaluator. A constant
+    # wrapper bypasses that call entirely, even under AnalyticalOnly.
+    points = DichotomousPointsItemBank([-1.0, 1.0], [0.1; 0.9;;])
+    smooth = DichotomousSmoothedItemBank(points, KernelSmoother(gauss_kern, [0.7]))
+    backend = RecordingBackend(Any[])
+    wrapped = ItemResponse(GuessAndSlipItemBank(smooth; guesses = 0.2), 1)
+    @test expected_item_information(wrapped, 0.4, backend) ≈
+          expected_item_information(wrapped, 0.4, AutomaticOnly())
+    @test backend.inputs == [0.4]
+    @test_throws ArgumentError expected_item_information(wrapped, 0.4, AnalyticalOnly())
+    constant = ItemResponse(GuessAndSlipItemBank(smooth; slips = 1.0), 1)
+    @test iszero(expected_item_information(constant, 0.4, AnalyticalOnly()))
+
+    # Sequential subtraction gives a negative scale for this constant 4PL.
+    decimal = ItemResponse(ItemBank4PL([0.0], [1.0], 0.8, 0.2), 1)
+    @test log_resp_vec(decimal, 0.4) ≈ log.([0.2, 0.8])
+    for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(), ComponentwiseAutomatic())
+        @test iszero(expected_item_information(decimal, 0.4; strategy))
+    end
+
+    # Identity, long tails, and exactly impossible outcomes.
+    base = ItemBank2PL([0.0], [1.0])
+    identity_ir = ItemResponse(GuessAndSlipItemBank(base; guesses = 0.0, slips = 0.0), 1)
+    @test expected_item_information(identity_ir, 0.3) ===
+          expected_item_information(ItemResponse(base, 1), 0.3)
+    for (g, s, θ) in ((0.2, 0.0, 40.0), (0.0, 0.2, -40.0))
+        ir = ItemResponse(GuessAndSlipItemBank(base; guesses = g, slips = s), 1)
+        @test expected_item_information(ir, θ) ≈ 0.8 * exp(-40)
+        @test iszero(expected_item_information(ir, 25θ))
+    end
+    bounded = CdfItemBank(Uniform(-1.0, 1.0), LinearProjection([1.0]))
+    ir = ItemResponse(GuessAndSlipItemBank(bounded; guesses = 0.2), 1)
+    @test iszero(expected_item_information(ir, -2.0, AnalyticalOnly()))
+    @test iszero(expected_item_information(ir, 2.0, AnalyticalOnly()))
 end

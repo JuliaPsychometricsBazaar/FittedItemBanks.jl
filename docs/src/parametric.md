@@ -331,6 +331,21 @@ The same scalar and vector conventions apply to the guess and slip arguments
 of the 3PL and 4PL constructors, including MIRT. A single wrapper applies both
 asymptotes so the lower limit is `guess` and the upper limit is `1 - slip`.
 
+For [`expected_item_information`](@ref), let ``p`` be the inner probability of
+success, ``c = 1 - g - s`` and ``P = g + cp`` the wrapped probability. For
+interior probabilities, the wrapper scales the inner information by
+
+``I_{\mathrm{wrapped}} = \frac{c^2 p (1-p)}{P(1-P)} I_{\mathrm{inner}}.``
+
+The same rule applies to scalar and vector abilities and composes through
+nested wrappers. A constant response has zero information. For example, an
+analytical calculation can use a logarithmic inner bank directly.
+
+```@example predictors
+wrapped = GuessAndSlipItemBank(LogItemBank(base); guesses = 0.2, slips = 0.1)
+expected_item_information(ItemResponse(wrapped, 1), 0.3; strategy = AnalyticalOnly())
+```
+
 To check which parameters were supplied, use `haskey(item_params(bank, i), :guess)`
 or `haskey(item_params(bank, i), :slip)`.
 
