@@ -109,7 +109,7 @@ end
         thresholds = [-diff(eachindex(c) .* c) for c in columns]
         @test thresholds[2] ≈ [1.0, -1.6]
         gpcm = GPCMItemBank(; thresholds, discriminations = a)
-        @test startswith(spec_description_short(gpcm), "GPCM")
+        @test startswith(model_description(gpcm; format = :short), "GPCM")
         @test gpcm.predictor.outer isa CumulativeScores
         @test !applicable(GPCMItemBank, a, cuts)
         for i in eachindex(nominal), x in (-1000.0, -0.3, 0.0, 1.0, 1000.0)

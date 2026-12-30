@@ -12,7 +12,7 @@ rng = Xoshiro(42)
 scalar = dummy_item_bank(rng, ItemBank3PL, 10)
 multi = dummy_item_bank(rng, ItemBank3PL, 10, 2)
 graded = dummy_item_bank(rng, GRMItemBank, 10)
-spec_description_short.((scalar, multi, graded))
+model_description.((scalar, multi, graded); format = :short)
 ```
 
 For `ItemBank2PL`, `ItemBank3PL`, `ItemBank4PL`,

@@ -58,7 +58,7 @@ end
             @test domdims(bank) == dims
             @test ResponseType(bank) === BooleanResponse()
             @test params_per_item(bank) == length(item_params(bank, 1)) == ppi
-            @test startswith(spec_description_short(bank), "$(ppi)PL")
+            @test startswith(model_description(bank; format = :short), "$(ppi)PL")
             test_item_bank(bank)
             test_domain(bank; with_zero_symmetric = true, with_thresh = ppi == 2)
             @test length(subset(bank, [1, 3])) == 2
@@ -83,7 +83,7 @@ end
             @test DomainType(bank) === (dims == 0 ? OneDimContinuousDomain() : VectorContinuousDomain())
             @test domdims(bank) == dims
             @test ResponseType(bank) === MultinomialResponse()
-            @test spec_description_short(bank) == (dims == 0 ? label : "$label MIRT $(dims)D")
+            @test model_description(bank; format = :short) == (dims == 0 ? label : "$label MIRT $(dims)D")
             @test occursin("Number of response categories", sprint(FittedItemBanks.power_summary, bank))
             test_item_bank(bank)
             test_domain(bank; bound = 20, with_zero_symmetric = true, with_thresh = true)
