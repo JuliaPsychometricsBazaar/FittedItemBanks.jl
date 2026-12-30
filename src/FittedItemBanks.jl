@@ -52,7 +52,7 @@ using PsychometricsBazaarBase.Interpolators: interp
 using DocStringExtensions
 using BSplines: BSplineBasis, knots, intervalindex, order, breakpoints,
                 NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
-using LogExpFunctions: logsumexp, logsubexp
+using LogExpFunctions: logsumexp, logsubexp, logaddexp
 using LogarithmicNumbers: ULogarithmic
 using Polynomials
 using ConstructionBase
