@@ -1,9 +1,8 @@
 # Model descriptions
 
-Use [`model_description`](@ref FittedItemBanks.model_description) on a bank to get a readable description,
-a compact label for plots or a slug for filenames. These three calls replace
-`spec_description_long`, `spec_description_short` and `spec_description_slug`,
-respectively.
+[`model_description(bank)`](@ref FittedItemBanks.model_description) returns
+a readable description by default (`format = :long`). Use `format = :short`
+for a compact plot label or `format = :slug` for a filename.
 
 ```@example labels
 using FittedItemBanks
