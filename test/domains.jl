@@ -56,6 +56,14 @@ end
 @testset "coordinate slices and orthogonal projections" begin
     r = [1.0, 0.5]
     a = [1.0; -2.0;;]
+    binary = ItemBank2PL([0.0], a)
+    ir = ItemResponse(binary, 1)
+    origin = item_domain(ir)
+    slices = item_domain(VectorContinuousDomain(), ir; reference_point = r)
+    for (d, (lo, hi)) in enumerate(zip(item_bank_domain(binary; reference_point = r)...))
+        @test extrema(slices[d]) == (lo, hi)
+        @test all(isapprox.(extrema(origin[d]), (lo - r[d], hi - r[d])))
+    end
     for projection in (LinearProjection(a), DifficultyDiscrimination([0.3], a),
             SlopeIntercept([0.2], a))
         poly = MonotonicPolynomial([0.25], [[1.0, 0.0, 0.5]])
@@ -123,4 +131,66 @@ end
     points = DichotomousPointsItemBank([-3.0, 0.0, 2.0], [0.1; 0.6; 0.9;;])
     smooth = DichotomousSmoothedItemBank(points, NearestNeighborSmoother())
     @test item_bank_domain(GuessAndSlipItemBank(LogItemBank(smooth); guesses = 0.1)) == (-3, 2)
+end
+
+@testset "active coordinates, item selection and symmetry" begin
+    # Each active item measures just one coordinate. The third is constant.
+    bank = CdfItemBank(Logistic(), SlopeIntercept([0.3, -0.5, 10.0],
+        [2.0 0 0; 0 -1.0 0; 0 0 0]))
+    r = [3.0, -4.0, 7.0]
+    lo, hi = item_bank_domain(bank; reference_point = r)
+    @test lo[3] == -Inf && hi[3] == Inf
+    for i in 1:2
+        ir = ItemResponse(bank, i)
+        left, right = item_bank_domain(bank; items = [i], reference_point = r)
+        @test (left[i], right[i]) == (lo[i], hi[i])
+        @test left[3-i] == -Inf && right[3-i] == Inf
+        @test sort([resp(ir, [j == i ? x : r[j] for j in 1:3])
+                    for x in (lo[i], hi[i])]) ≈ [0.01, 0.99]
+    end
+    radius = max.(abs.(lo), abs.(hi))
+    @test item_bank_domain(bank; zero_symmetric = true, reference_point = r) == (-radius, radius)
+    @test item_bank_domain(bank; items = (i for i in (2, 1)), reference_point = r) == (lo, hi)
+    @test item_bank_domain(bank; items = [3]) == (fill(-Inf, 3), fill(Inf, 3))
+    @test item_domain(ItemResponse(bank, 3); reference_point = r) === nothing
+    @test item_bank_domain(ItemBank2PL([0.0, 0.0], [0.0, 1.0])) ==
+          item_bank_domain(ItemBank2PL([0.0], [1.0]))
+    for a in ([1.0, -1.0], [1.0 -1.0; 2.0 3.0])
+        wrapped = ItemBank4PL([0.0, 0.0], a, [0.0, 0.8], [0.0, 0.2])
+        @test item_bank_domain(wrapped) == item_bank_domain(wrapped; items = [1])
+    end
+end
+
+@testset "empty selections and domain validation" begin
+    scalar = ItemBank2PL([0.0], [1.0])
+    vector = ItemBank2PL([0.0], [1.0; 2.0;;])
+    for bank in (scalar, ItemBank2PL(Float64[], Float64[]))
+        @test all(isnan, item_bank_domain(bank; items = Int[]))
+    end
+    @test all(isnan, item_bank_domain(ItemBank2PL(Float64[], Float64[])))
+    for bounds in (item_bank_domain(ItemBank2PL(Float64[], zeros(2, 0))),
+            item_bank_domain(vector; items = Int[], zero_symmetric = true))
+        @test all(b -> length(b) == 2 && all(isnan, b), bounds)
+    end
+    for bad in (-0.1, 0.0, 0.5, 1.0, Inf, NaN)
+        @test_throws DomainError item_bank_domain(scalar; thresh = bad)
+        @test_throws DomainError item_bank_domain(vector; items = Int[], thresh = bad)
+        @test_throws DomainError item_domain(ItemResponse(vector, 1); mass = bad)
+    end
+    @test_throws ArgumentError item_bank_domain(scalar; reference_point = [0.0])
+    @test_throws DimensionMismatch item_bank_domain(vector; reference_point = [0.0])
+    @test_throws ArgumentError item_bank_domain(vector; reference_point = [0.0, Inf])
+    # The upper quantile must remain finite when 1 - thresh rounds to one.
+    for bank in (scalar, GRMItemBank(Thresholds([-0.5, 0.5])),
+            GPCMItemBank(Thresholds([0.2, -0.5])))
+        @test all(isfinite, item_bank_domain(bank; thresh = 1e-20))
+    end
+end
+
+@testset "structural domains" begin
+    points = DichotomousPointsItemBank([-3.0, 0.0, 2.0], [0.1; 0.6; 0.9;;])
+    for bank in (points, DichotomousPointsWithLogsItemBank(points), LogItemBank(points))
+        @test item_bank_domain(bank; thresh = 0.1) == (-3, 2)
+        @test item_bank_domain(bank; zero_symmetric = true) == (-3, 3)
+    end
 end

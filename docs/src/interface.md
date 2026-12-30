@@ -61,6 +61,31 @@ Only items that vary along a coordinate contribute to its bounds. A
 coordinate with no active items has range `(-Inf, Inf)`. An empty selection
 returns `NaN` for both bounds in each dimension.
 
+### Coordinate ranges in multiple dimensions
+
+For vector abilities, `item_bank_domain` varies one coordinate at a time,
+holding the others at `reference_point` (the origin by default). For
+example, a logistic item with score ``θ_1 - 2θ_2`` has a decreasing
+response along its second coordinate. The lower coordinate bound on
+that axis therefore gives the higher success probability.
+
+```@example domains
+using FittedItemBanks
+
+bank = ItemBank2PL([0.0], [1.0; -2.0;;])
+ir = ItemResponse(bank, 1)
+r = [1.0, 0.5]
+lo, hi = item_bank_domain(bank; reference_point = r, thresh = 0.1)
+@assert resp(ir, [lo[1], r[2]]) ≈ 0.1
+@assert resp(ir, [r[1], lo[2]]) ≈ 0.9
+(lo, hi)
+```
+
+Each bound is an absolute coordinate. Substituting all entries of `lo` or
+`hi` at once generally takes the item off the transition boundary. Use
+`items` to select the items to cover and `zero_symmetric = true` to expand
+the resulting ranges symmetrically around zero.
+
 ## AbstractItemBank methods
 
 ```@docs

@@ -51,12 +51,20 @@ function _preimage(p::ComposedPredictor, i, lo, hi)
     _preimage(p.inner, i, bounds...)
 end
 
-_domain_interval(::Nothing) = IntervalUnion((Interval(-Inf, Inf),))
-_domain_interval(bounds) = IntervalUnion((Interval(minmax(bounds...)...),))
+_ordered_bounds(::Nothing) = (-Inf, Inf)
+_ordered_bounds(bounds) = minmax(bounds...)
+_domain_interval(bounds) = IntervalUnion((Interval(_ordered_bounds(bounds)...),))
+
+function _domain_mass(thresh)
+    thresh === nothing && return default_mass
+    thresh isa Real && 0 < thresh < 0.5 ||
+        throw(DomainError(thresh, "tail tolerance must be strictly between 0 and 0.5"))
+    thresh
+end
 
 function item_domain(::Union{OneDimContinuousDomain, DiscreteIndexableDomain}, ir::ItemResponse;
         mass = default_mass)
-    _domain_interval(_transition_domain(ir, mass))
+    _domain_interval(_transition_domain(ir, _domain_mass(mass)))
 end
 
 function _domain_reference(bank, reference_point)
@@ -79,7 +87,7 @@ end
 function item_domain(::VectorContinuousDomain, ir::ItemResponse;
         reference_point = nothing, mass = default_mass)
     r = _domain_reference(ir.item_bank, reference_point)
-    domain = _transition_domain(ir, mass)
+    domain = _transition_domain(ir, _domain_mass(mass))
     domain === nothing && return fill(_domain_interval(nothing), length(r))
     z = dot(domain.direction, r)
     [_domain_interval(_axis_bounds(domain, r, z, d)) for d in eachindex(r)]
@@ -95,12 +103,107 @@ function _nearest_boundary_points(domain::ProjectedDomain, r)
     project(domain.left), project(domain.right)
 end
 
+"""
+    item_domain(ir; mass = default_mass, reference_point = nothing)
+
+Return the item's transition interval or its coordinate slices at the origin.
+For a vector ability with an explicit reference point, return the nearest
+points on the two bounding hyperplanes in score order, or `nothing` for a
+constant item. Use `item_bank_domain(bank; items = [i], reference_point)`
+for coordinate bounds through a nonzero reference point.
+"""
 function item_domain(ir::ItemResponse; reference_point = nothing, mass = default_mass)
     domain = DomainType(ir.item_bank)
-    if domain isa VectorContinuousDomain && reference_point !== nothing
+    if reference_point !== nothing
+        domain isa VectorContinuousDomain ||
+            throw(ArgumentError("reference_point requires a vector ability"))
         r = _domain_reference(ir.item_bank, reference_point)
-        slab = _transition_domain(ir, mass)
+        slab = _transition_domain(ir, _domain_mass(mass))
         return slab === nothing ? nothing : _nearest_boundary_points(slab, r)
     end
     item_domain(domain, ir; mass)
+end
+
+"""
+    item_bank_domain(bank; items = eachindex(bank), thresh = 0.01,
+                     zero_symmetric = false, reference_point = nothing)
+
+Return `(lo, hi)` covering the transition ranges of the selected items.
+For monotone transitions, `thresh` bounds the total variation distance to
+each limiting response distribution as a fraction of the distance between
+the limits. Use `0 < thresh < 0.5`. Splines use their outer knots and sampled
+items use their grid endpoints.
+
+Scalar abilities give scalar bounds. Vector abilities give one bound per
+coordinate, varying that coordinate alone through `reference_point` (the
+origin by default). These are absolute coordinates. Use `zero_symmetric = true`
+to extend each range symmetrically around zero.
+
+An item constant along a coordinate contributes no bounds there. With no
+active items on that coordinate the range is `(-Inf, Inf)`. An empty selection
+gives `NaN` bounds, with the same shape as for a nonempty selection.
+"""
+function item_bank_domain(bank::AbstractItemBank; items = eachindex(bank),
+        thresh = nothing, zero_symmetric = false, reference_point = nothing)
+    item_bank_domain(DomainType(bank), bank; items, thresh, zero_symmetric, reference_point)
+end
+
+# Merge only active transitions, without constructing the union of all
+# intermediate intervals. Keep empty selections distinct from constant items.
+function _extend_bounds(bounds, next)
+    next === nothing && return bounds
+    lo, hi = minmax(next...)
+    bounds === nothing && return (lo, hi)
+    min(bounds[1], lo), max(bounds[2], hi)
+end
+
+function _finish_bounds(bounds, selected, zero_symmetric)
+    selected || return (NaN, NaN)
+    lo, hi = _ordered_bounds(bounds)
+    zero_symmetric || return (lo, hi)
+    radius = max(abs(lo), abs(hi))
+    -radius, radius
+end
+
+function item_bank_domain(::Union{OneDimContinuousDomain, DiscreteIndexableDomain},
+        bank::AbstractItemBank; items = eachindex(bank), thresh = nothing,
+        zero_symmetric = false, reference_point = nothing)
+    reference_point === nothing || throw(ArgumentError("reference_point requires a vector ability"))
+    mass = _domain_mass(thresh)
+    bounds = nothing
+    selected = false
+    for i in items
+        selected = true
+        bounds = _extend_bounds(bounds, _transition_domain(ItemResponse(bank, i), mass))
+    end
+    _finish_bounds(bounds, selected, zero_symmetric)
+end
+
+function item_bank_domain(::VectorContinuousDomain, bank::AbstractItemBank;
+        items = eachindex(bank), thresh = nothing, zero_symmetric = false,
+        reference_point = nothing)
+    mass = _domain_mass(thresh)
+    r = _domain_reference(bank, reference_point)
+    bounds = nothing
+    selected = false
+    for i in items
+        selected = true
+        domain = _transition_domain(ItemResponse(bank, i), mass)
+        domain === nothing && continue
+        z = dot(domain.direction, r)
+        # Allocate once, using the projected score type to preserve precision.
+        if bounds === nothing
+            T = promote_type(Float64, typeof(z), typeof(domain.left), typeof(domain.right))
+            bounds = Vector{Union{Nothing, Tuple{T, T}}}(nothing, length(r))
+        end
+        for d in eachindex(bounds)
+            bounds[d] = _extend_bounds(bounds[d], _axis_bounds(domain, r, z, d))
+        end
+    end
+    if bounds === nothing
+        lo, hi = _finish_bounds(nothing, selected, zero_symmetric)
+        return fill(lo, length(r)), fill(hi, length(r))
+    end
+    ranges = [_finish_bounds(b, selected, zero_symmetric) for b in bounds]
+    first.(ranges), last.(ranges)
 end
