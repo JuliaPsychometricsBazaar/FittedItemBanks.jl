@@ -1,7 +1,18 @@
+"""
+    model_description(bank; format = :long)
+
+Describe an item bank. Choose `:long` for a human-readable description,
+`:short` for a compact label or `:slug` for a lowercase model identifier.
+"""
+function model_description(bank::AbstractItemBank; format = :long)
+    format in (:long, :short, :slug) ||
+        throw(ArgumentError("expected format to be :long, :short or :slug"))
+    _model_description(bank; level = format)
+end
+
 function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
-    if applicable(spec_description, obj)
-        spec = spec_description(obj)
-        println(io, spec)
+    if applicable(_model_description, obj)
+        println(io, model_description(obj))
         indent_io = indent(io, 2)
         nitems = length(obj)
         println(indent_io, "Number of items: $nitems")
@@ -52,7 +63,7 @@ function transfer_function_description(distribution::Distribution)
     end
 end
 
-function short_spec_descriptions(ppi, distribution)
+function _short_model_name(ppi, distribution)
     result = "$(ppi)p"
     if distribution == std_logistic
         result *= "l"
@@ -65,10 +76,10 @@ end
 variant_description(::DifficultyDiscrimination) = "classical parameterization"
 variant_description(::SlopeIntercept) = "slope-intercept parameterization"
 
-function spec_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
+function _model_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
     scalar = DomainType(bank) isa OneDimContinuousDomain
     if level != :long
-        model = short_spec_descriptions(ppi, bank.response_function.distribution)
+        model = _short_model_name(ppi, bank.response_function.distribution)
         parts = scalar ? (model,) : (model, "mirt", "$(domdims(bank))d")
         return level == :short ? uppercase(join(parts, " ")) : join(parts, "_")
     end
@@ -83,7 +94,7 @@ _category_model(::GradedBank) = ("GRM", "Graded response model")
 _category_model(::PartialCreditBank) = ("GPCM", "Generalized partial credit model")
 _category_model(::NominalScoreBank) = ("Nominal", "Nominal response model")
 
-function spec_description(bank::ProjectedCategoryBank; level = :long)
+function _model_description(bank::ProjectedCategoryBank; level = :long)
     name, description = _category_model(bank)
     scalar = DomainType(bank) isa OneDimContinuousDomain
     if level == :long

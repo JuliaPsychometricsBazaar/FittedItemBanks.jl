@@ -213,7 +213,7 @@ function params_per_item(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank})
     params_per_item(item_bank.inner_bank) + !omitted.guesses + !omitted.slips
 end
 
-function spec_description(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank}; level=:long)
+function _model_description(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank}; level=:long)
     ppi = params_per_item(item_bank)
-    return spec_description(item_bank.inner_bank; ppi, level)
+    return _model_description(item_bank.inner_bank; ppi, level)
 end

@@ -114,14 +114,16 @@ end
 @testset "MIRT projection and descriptions" begin
     bank = ItemBank2PL([0.5], [2.0; 1.0;;])
     alternate = reparameterize(SlopeIntercept, bank)
-    @test spec_description_short(bank) == "2PL MIRT 2D"
-    @test spec_description_slug(alternate) == "2pl_mirt_2d"
+    @test model_description(bank) == model_description(bank; format = :long)
+    @test_throws ArgumentError model_description(bank; format = :unknown)
+    @test model_description(bank; format = :short) == "2PL MIRT 2D"
+    @test model_description(alternate; format = :slug) == "2pl_mirt_2d"
     withenv("LANG" => "C.UTF-8") do
-        description = spec_description_long(alternate)
+        description = model_description(alternate; format = :long)
         @test startswith(description, "Two parameter")
         @test occursin("slope-intercept", description)
     end
-    @test spec_description_short(GuessAndSlipItemBank(alternate; guesses = [0.2])) == "3PL MIRT 2D"
+    @test model_description(GuessAndSlipItemBank(alternate; guesses = [0.2]); format = :short) == "3PL MIRT 2D"
     for model in (bank, alternate)
         ir = ItemResponse(model, 1)
         lo, hi = item_domain(ir; reference_point = [0.0, 0.0], mass = 0.1)
