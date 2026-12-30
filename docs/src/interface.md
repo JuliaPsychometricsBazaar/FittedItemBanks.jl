@@ -122,6 +122,17 @@ categories. [`Softmax`](@ref) uses `K` logits and has information
 [`expected_item_information`](@ref) evaluates the product directly, so you only
 need [`response_information`](@ref) when working with the scores themselves.
 
+For [`GPCMItemBank`](@ref) and [`NominalItemBank`](@ref), each logit depends
+on the same scalar score ``z(θ)``. Its slope with respect to that score is
+the category rank ``r_k``. Partial credit uses ranks `0:K-1` and nominal
+models use the supplied ranks. The analytical calculation uses
+
+``I_θ = \operatorname{Var}_p(r)\, ∇z(θ) ∇z(θ)^\mathsf{T}.``
+
+The resulting information has rank at most one, even for nonlinear scores.
+Softmax models with independent logit gradients use the full Jacobian and
+can have higher rank.
+
 ### Choosing a differentiation strategy
 
 The `strategy` argument to [`expected_item_information`](@ref) controls which

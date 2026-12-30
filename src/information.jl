@@ -305,6 +305,40 @@ function _model_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
     _pullback_information(bank.response_function, η, J, backend)
 end
 
+# Separate the shared scalar input from the category-specific transformation.
+# Standalone Thresholds and NominalScores act directly on scalar ability.
+_category_input(p, i, θ, backend) = (p, θ, one(θ))
+function _category_input(p::ComposedPredictor, i, θ, backend)
+    z, gradient = predictor_value_and_derivative(p.inner, i, θ, backend)
+    p.outer, z, gradient
+end
+
+# Each logit has gradient rank[k] * gradient. Compute its weighted variance
+# on the scalar scale before forming the single ability-space outer product.
+function _rank_information(logits, ranks, gradient)
+    logp = log_response_probabilities(Softmax(), logits)
+    # Shift by the modal rank to keep small differences and exact ties.
+    center = one(eltype(logp)) * ranks[argmax(logp)]
+    μ = sum(k -> exp(logp[k]) * (ranks[k] - center), eachindex(logp))
+    variance = sum(eachindex(logp)) do k
+        abs2(_weighted_score(logp[k], (ranks[k] - center) - μ))
+    end
+    _pullback_information(variance, gradient)
+end
+
+function _model_information(ir::ItemResponse{<:PartialCreditBank}, θ, backend)
+    p, i = ir.item_bank.predictor, ir.index
+    steps, z, gradient = _category_input(p.inner, i, θ, backend)
+    logits = p.outer(i, steps(i, z))
+    _rank_information(logits, 0:(length(logits) - 1), gradient)
+end
+
+function _model_information(ir::ItemResponse{<:NominalScoreBank}, θ, backend)
+    i = ir.index
+    scores, z, gradient = _category_input(ir.item_bank.predictor, i, θ, backend)
+    _rank_information(scores(i, z), scores.ranks[i], gradient)
+end
+
 function _model_information(ir::ItemResponse{<:GuessAndSlipItemBank{<:CdfItemBank}}, θ, backend)
     bank, i = ir.item_bank, ir.index
     if all(_omitted_asymptotes(bank))

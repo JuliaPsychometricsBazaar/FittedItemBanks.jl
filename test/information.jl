@@ -333,3 +333,45 @@ end
         end
     end
 end
+
+@testset "rank variance for shared scalar scores" begin
+    thresholds = [-0.5, 0.3, 0.8]
+    ranks = [-1.0, 0.2, 0.2, 1.7]
+    cuts = [0.1, 0.3, -0.5, 0.7]
+    curve = MonotonicPolynomial([0.1], [[1.0, 0.0, 0.2]])
+    for (a, θ) in (([1.2], 0.3), ([1.2;;], [0.3]), ([1.2; -0.5; 0.7;;], [0.3, 0.1, -0.2]))
+        projection = LinearProjection(a)
+        inner = ComposedPredictor(curve, projection)
+        z = projection(1, θ)
+        gradient = (1 + 0.6z^2) * (θ isa Number ? only(a) : vec(a))
+        gpcm = GPCMItemBank(ComposedPredictor(Thresholds(thresholds), inner))
+        nominal = NominalItemBank(ComposedPredictor(NominalScores([ranks], [cuts]), inner))
+        for (bank, r) in ((gpcm, 0:3), (nominal, ranks))
+            ir = ItemResponse(bank, 1)
+            p = resp_vec(ir, θ)
+            variance = sum(p .* (r .- sum(p .* r)).^2)
+            expected = variance * (gradient * gradient')
+            for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(),
+                    ComponentwiseAutomatic())
+                @test expected_item_information(ir, θ; strategy) ≈ expected
+            end
+        end
+    end
+
+    # Direct scalar input, per-item ranks, and exactly constant probabilities.
+    steps = ItemResponse(GPCMItemBank(Thresholds(Float32[0, 0])), 1)
+    @test expected_item_information(steps, 0f0) isa Float32
+    @test expected_item_information(steps, 0f0) ≈ 2f0 / 3
+    scores = NominalScores([ranks, fill(0.7, 4)], [cuts, cuts])
+    @test iszero(expected_item_information(ItemResponse(NominalItemBank(scores), 2), 0.3))
+    @test expected_item_information(ItemResponse(GPCMItemBank(Thresholds([0.0])), 1),
+        40.0) ≈ exp(-40)
+
+    # Only the custom inner score needs automatic differentiation.
+    ir = ItemResponse(GPCMItemBank(ComposedPredictor(Thresholds(thresholds), CubicScore())), 1)
+    backend = RecordingBackend(Any[])
+    @test expected_item_information(ir, 0.4, backend) ≈
+          expected_item_information(ir, 0.4, AutomaticOnly())
+    @test backend.inputs == [0.4]
+    @test_throws ArgumentError expected_item_information(ir, 0.4, AnalyticalOnly())
+end
