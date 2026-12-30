@@ -31,3 +31,24 @@ end
         check_relative_tails(bank, a > 0 ? left : right, a > 0 ? right : left)
     end
 end
+
+@testset "scalar score preimages" begin
+    for p in (DifficultyDiscrimination([0.3], [-2.0]), SlopeIntercept([0.2], [-2.0]),
+            LinearProjection([-2.0]))
+        bank = CdfItemBank(Normal(0.2, 1.5), p)
+        check_relative_tails(bank, [0, 1], [1, 0])
+        curve = MonotonicPolynomial([0.4], [[1.0, 0.0, 0.5]])
+        check_relative_tails(CdfItemBank(Logistic(), ComposedPredictor(curve, p)),
+            [0, 1], [1, 0])
+    end
+    for a in (-2.0, 0.0, 2.0)
+        ir = ItemResponse(CdfItemBank(Logistic(), SlopeIntercept([0.5], [a])), 1)
+        @test minabilresp(ir) ≈ resp_vec(ir, -1000.0)
+        @test maxabilresp(ir) ≈ resp_vec(ir, 1000.0)
+        iszero(a) && @test item_bank_domain(ir.item_bank) == (-Inf, Inf)
+    end
+    for build in (GRMItemBank, GPCMItemBank)
+        bank = build(; thresholds = [-0.5, 1.0], discriminations = [-1.0])
+        check_relative_tails(bank, [0, 0, 1], [1, 0, 0])
+    end
+end

@@ -48,7 +48,7 @@ public AbstractResponseFunction, log_response_probabilities, response_probabilit
 import DifferentiationInterface as DI
 using LinearAlgebra: Symmetric, SymTridiagonal
 using Distributions: ContinuousUnivariateDistribution, Logistic, Normal,
-                     cdf, ccdf, logcdf, logccdf, logpdf, params, quantile
+                     cdf, ccdf, logcdf, logccdf, logpdf, params, quantile, cquantile
 using Lazy: @forward
 using ArraysOfArrays: VectorOfVectors
 using FillArrays: Fill, Zeros
@@ -494,6 +494,7 @@ include("./sampled_items.jl")
 include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
 include("./category_domains.jl")
+include("./domains.jl")
 include("./guess_slip_items.jl")
 include("./information.jl")
 include("./reparameterize.jl")

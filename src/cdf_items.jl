@@ -117,8 +117,14 @@ end
 const ScalarLinearCdfItemBank = CdfItemBank{<:Any, <:Union{
     DifficultyDiscrimination{<:Any, <:AbstractVector}, SlopeIntercept{<:Any, <:AbstractVector}}}
 
-maxabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(0.0, 1.0)
-minabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(1.0, 0.0)
+function _binary_endpoint(ir, upper)
+    a = _item_weight(_weights(ir.item_bank.predictor), ir.index)
+    iszero(a) && return resp_vec(ir, zero(a))
+    upper == (a > 0) ? SVector(0.0, 1.0) : SVector(1.0, 0.0)
+end
+
+maxabilresp(ir::ItemResponse{<:ScalarLinearCdfItemBank}) = _binary_endpoint(ir, true)
+minabilresp(ir::ItemResponse{<:ScalarLinearCdfItemBank}) = _binary_endpoint(ir, false)
 
 # For MIRT with a reference point, project it onto each bounding hyperplane.
 function item_domain(ir::ItemResponse{<:CdfItemBank};
