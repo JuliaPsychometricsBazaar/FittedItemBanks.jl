@@ -102,7 +102,12 @@ end
             @test d ≈ ForwardDiff.derivative(t -> curve(1, t), x)
         end
         predictor = ComposedPredictor(curve, projection)
-        check_information(CdfItemBank(Logistic(), predictor), [0.1, -0.2])
+        bank = CdfItemBank(Logistic(), predictor)
+        θ = [0.1, -0.2]
+        check_information(bank, θ)
+        info = expected_item_information_factor(ItemResponse(bank, 1), θ)
+        @test info.direction == vec(projection.weights)
+        @test parent(info.direction) === projection.weights
     end
 end
 
@@ -134,6 +139,11 @@ Base.length(::IndependentLogits) = 1
 @testset "automatic differentiation fallbacks" begin
     bank = ResponseItemBank(Softmax(), IndependentLogits())
     @test expected_item_information(ItemResponse(bank, 1), zeros(2)) ≈ [2 -1; -1 2] / 9
+    for strategy in (PreferAnalytical(), AutomaticOnly(), ComponentwiseAutomatic())
+        factor = expected_item_information_factor(ItemResponse(bank, 1), zeros(2); strategy)
+        @test factor isa AbstractMatrix
+        @test factor ≈ [2 -1; -1 2] / 9
+    end
     check_information(bank, [0.3, -0.1])
     quadratic = (i, θ) -> sum(abs2, θ)
     @test predictor_value_and_derivative(quadratic, 1, [1.0, 2.0]) == (5.0, [2.0, 4.0])
@@ -185,6 +195,46 @@ struct CubicScore end
 (::CubicScore)(i, x) = x^3
 Base.length(::CubicScore) = 1
 FittedItemBanks.DomainType(::CubicScore) = OneDimContinuousDomain()
+
+@testset "rank-one information through a fixed projection" begin
+    a = [1.0; -2.0;;]
+    θ = [1.0, 0.0]
+    projection = LinearProjection(a)
+    curve = MonotonicPolynomial([-2.0], [[1.0, 0.0, 1.0]])
+    predictor = ComposedPredictor(curve, projection)
+    ir = ItemResponse(CdfItemBank(Logistic(), predictor), 1)
+    info = @inferred expected_item_information_factor(ir, θ)
+    @test info isa RankOneInformation
+    @test info.weight == 4.0
+    @test info.direction == [1.0, -2.0]
+    @test Matrix(info) == [4.0 -8.0; -8.0 16.0]
+    @test Matrix(RankOneInformation(0.25, Int32[100_000])) == [2.5e9;;]
+    other = expected_item_information_factor(ir, zeros(2))
+    @test other.direction === info.direction
+    @test other.weight != info.weight
+
+    # Keep the direction even when a curve has zero derivative. Only the
+    # custom curve requires AD, unless the strategy requests more.
+    nested = ComposedPredictor(CubicScore(), predictor)
+    ir = ItemResponse(CdfItemBank(Logistic(), nested), 1)
+    backend = RecordingBackend(Any[])
+    flat = expected_item_information_factor(ir, θ, backend)
+    @test flat.direction === info.direction
+    @test iszero(flat.weight)
+    @test backend.inputs == [0.0]
+    @test_throws ArgumentError expected_item_information_factor(ir, θ, AnalyticalOnly())
+    empty!(backend.inputs)
+    x = [0.5, 0.0]
+    parts = expected_item_information_factor(ir, x, ComponentwiseAutomatic(), backend)
+    @test backend.inputs == Any[x, projection(1, x), predictor(1, x), nested(1, x)]
+    @test parts.direction == info.direction
+    empty!(backend.inputs)
+    whole = expected_item_information_factor(ir, x, backend; strategy = AutomaticOnly())
+    @test backend.inputs == [x]
+    @test whole isa Matrix
+    @test Matrix(parts) ≈ whole
+    @test Matrix(expected_item_information_factor(ir, x)) ≈ whole
+end
 
 struct CustomLogit <: FittedItemBanks.AbstractResponseFunction end
 FittedItemBanks.log_response_probabilities(::CustomLogit, η) =
@@ -329,6 +379,17 @@ end
             for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(),
                     ComponentwiseAutomatic())
                 @test expected_item_information(ir, θ; strategy) ≈ reference
+                factor = expected_item_information_factor(ir, θ; strategy)
+                if θ isa Number
+                    @test factor ≈ reference
+                elseif strategy isa AutomaticOnly
+                    @test factor isa Matrix
+                    @test factor ≈ reference
+                else
+                    @test factor isa RankOneInformation
+                    @test Matrix(factor) ≈ reference
+                    @test factor.direction == vec(a)
+                end
             end
         end
     end
@@ -351,6 +412,11 @@ end
             p = resp_vec(ir, θ)
             variance = sum(p .* (r .- sum(p .* r)).^2)
             expected = variance * (gradient * gradient')
+            if θ isa AbstractVector
+                factor = expected_item_information_factor(ir, θ)
+                @test factor.weight ≈ variance * (1 + 0.6z^2)^2
+                @test factor.direction == vec(a)
+            end
             for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(),
                     ComponentwiseAutomatic())
                 @test expected_item_information(ir, θ; strategy) ≈ expected
@@ -394,6 +460,11 @@ FittedItemBanks.response_information(r::BinarySoftmax, η, backend) =
             p = exp.(log_resp_vec(inner, θ))
             P = [0.1, 0.2] .+ 0.7 .* p
             expected = 0.7^2 * prod(p) / prod(P) * expected_item_information(inner, θ)
+            if θ isa AbstractVector
+                factor = expected_item_information_factor(ir, θ)
+                @test factor.direction == vec(a)
+                @test Matrix(factor) ≈ expected
+            end
             for strategy in (PreferAnalytical(), AnalyticalOnly(), AutomaticOnly(),
                     ComponentwiseAutomatic())
                 @test expected_item_information(ir, θ; strategy) ≈ expected
@@ -404,6 +475,11 @@ FittedItemBanks.response_information(r::BinarySoftmax, η, backend) =
             guesses = 0.25, slips = 0.75), 1)
         @test expected_item_information(constant, θ, AnalyticalOnly()) ==
               zero(expected_item_information(ItemResponse(base, 1), θ))
+        if θ isa AbstractVector
+            factor = @inferred expected_item_information_factor(constant, θ, AnalyticalOnly())
+            @test factor.direction == vec(a)
+            @test iszero(factor.weight)
+        end
     end
 
     # An opaque bank needs only one AD call on its own evaluator. A constant

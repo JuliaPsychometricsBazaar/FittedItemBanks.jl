@@ -133,6 +133,38 @@ The resulting information has rank at most one, even for nonlinear scores.
 Softmax models with independent logit gradients use the full Jacobian and
 can have higher rank.
 
+### Rank-one information for vector abilities
+
+Use [`expected_item_information_factor`](@ref) to work with a weight and
+direction without constructing a square matrix. For a logistic item with
+score ``g(a^\mathsf{T}θ)``, the direction is ``a`` and the weight is
+``p(1-p)g'(a^\mathsf{T}θ)^2``. For example, take ``g(x) = x + x^3 - 2``.
+
+```@example information
+using FittedItemBanks: Logistic
+
+projection = LinearProjection([1.0; -2.0;;])
+curve = MonotonicPolynomial([-2.0], [[1.0, 0.0, 1.0]])
+model = CdfItemBank(Logistic(), ComposedPredictor(curve, projection))
+ir = ItemResponse(model, 1)
+x = [1.0, 0.0]
+info = expected_item_information_factor(ir, x)
+@assert info isa RankOneInformation
+@assert info.weight == 4.0 && info.direction == [1.0, -2.0]
+@assert Matrix(info) ≈ expected_item_information(ir, x)
+Matrix(info)
+```
+
+Changing ability changes the weight while the projection stays fixed. This
+also works for shared projections in graded response, partial credit and
+nominal models. The direction can share storage with the item bank. Treat it
+as read-only. For a nonlinear innermost predictor its gradient can itself
+depend on ability.
+
+For scalar ability the result is a number. For vector ability, check
+`info isa RankOneInformation` before using its fields. Independent logits
+and whole-bank AD return a matrix. Both forms support `Matrix(info)`.
+
 ### Choosing a differentiation strategy
 
 The `strategy` argument to [`expected_item_information`](@ref) controls which
@@ -175,6 +207,8 @@ AutomaticOnly
 ComponentwiseAutomatic
 response_information
 expected_item_information
+RankOneInformation
+expected_item_information_factor
 observed_item_information
 ```
 

@@ -119,9 +119,36 @@ end
 
 function predictor_value_and_derivative(p::ComposedPredictor{CumulativeScores}, i, θ, backend)
     x, dx = predictor_value_and_derivative(p.inner, i, θ, backend)
+    p.outer(i, x), _cumulative_derivative(dx)
+end
+
+function _cumulative_derivative(dx)
     # Accumulate along the step axis for both scalar and vector abilities.
     first_row = zeros(eltype(dx), 1, Base.tail(size(dx))...)
-    p.outer(i, x), vcat(first_row, cumsum(dx; dims = 1))
+    vcat(first_row, cumsum(dx; dims = 1))
+end
+
+# Keep the gradient of the innermost scalar score separate. Subsequent
+# derivatives then act on that scalar, even when they produce many logits.
+function _predictor_parts(derivative, p, i, θ, backend)
+    z, dz = derivative(p, i, θ, backend)
+    if θ isa AbstractVector && z isa Number
+        return z, one(z), dz
+    end
+    z, dz, nothing
+end
+
+function _predictor_parts(derivative, p::ComposedPredictor, i, θ, backend)
+    x, dx, direction = _predictor_parts(derivative, p.inner, i, θ, backend)
+    # Componentwise AD differentiates even the cumulative sum. The analytical
+    # path can accumulate the derivatives directly without a square Jacobian.
+    if p.outer isa CumulativeScores && derivative === predictor_value_and_derivative
+        return p.outer(i, x), _cumulative_derivative(dx), direction
+    end
+    # Outer predictors take a scalar input, except for vector-to-vector
+    # CumulativeScores. Only the inner branch can introduce a direction.
+    z, dz, _ = _predictor_parts(derivative, p.outer, i, x, backend)
+    z, _chain(dz, dx), direction
 end
 
 # Rows are category scores ∂log(p)/∂x. Scale before squaring and omit
@@ -227,6 +254,34 @@ function _pullback_information(r::CumulativeCdf, η, J, backend)
 end
 
 """
+    RankOneInformation(weight, direction)
+
+Represent the expected information matrix `weight * direction * direction'`
+without forming the outer product. The direction need not have unit length.
+Zero weight represents zero information. Use `Matrix(info)` to materialize it.
+
+The direction can be a view into item parameters. Treat it as read-only and
+recompute the factor after editing the bank.
+"""
+struct RankOneInformation{W <: Number, V <: AbstractVector}
+    weight::W
+    direction::V
+end
+
+function Base.Matrix(info::RankOneInformation)
+    a = info.direction
+    [(info.weight * x) * conj(y) for x in a, y in a]
+end
+
+_materialize_information(info) = info
+_materialize_information(info::RankOneInformation) = Matrix(info)
+_factor_information(info, ::Nothing) = info
+_factor_information(weight, direction::AbstractVector) = RankOneInformation(weight, direction)
+_scale_information(c, info) = c * info
+_scale_information(c, info::RankOneInformation) = RankOneInformation(c * info.weight, info.direction)
+Base.zero(info::RankOneInformation) = RankOneInformation(zero(info.weight), info.direction)
+
+"""
     expected_item_information(ir::ItemResponse, θ[, backend]; strategy = PreferAnalytical())
     expected_item_information(ir::ItemResponse, θ, strategy::DifferentiationStrategy[, backend])
 
@@ -242,15 +297,38 @@ for missing derivatives. Choose [`AnalyticalOnly`](@ref) to forbid AD,
 [`ComponentwiseAutomatic`](@ref) to differentiate each component separately.
 Pass a DifferentiationInterface backend or load ForwardDiff to enable the
 default backend. The backend is consulted only when the strategy requires AD.
-See also [`observed_item_information`](@ref).
+See also [`expected_item_information_factor`](@ref) and [`observed_item_information`](@ref).
 """
 function expected_item_information(ir::ItemResponse, θ, backend = nothing;
+        strategy::DifferentiationStrategy = PreferAnalytical())
+    _materialize_information(expected_item_information_factor(ir, θ, strategy, backend))
+end
+
+expected_item_information(ir::ItemResponse, θ, strategy::DifferentiationStrategy, backend = nothing) =
+    _materialize_information(expected_item_information_factor(ir, θ, strategy, backend))
+
+"""
+    expected_item_information_factor(ir::ItemResponse, θ[, backend]; strategy = PreferAnalytical())
+    expected_item_information_factor(ir::ItemResponse, θ, strategy::DifferentiationStrategy[, backend])
+
+Compute [`expected_item_information`](@ref) while preserving a known rank-one
+factorization for vector abilities. Return [`RankOneInformation`](@ref) when
+the calculation passes through a shared scalar predictor. For a linear
+projection followed by scalar curves, the direction is the original projection
+and the weight includes the squared derivatives of the curves.
+
+Scalar abilities give a scalar. Calculations without an exposed scalar
+predictor, including [`AutomaticOnly`](@ref), give a matrix for vector
+abilities. No numerical rank test is performed. The differentiation strategies
+and backend arguments are the same as for [`expected_item_information`](@ref).
+"""
+function expected_item_information_factor(ir::ItemResponse, θ, backend = nothing;
         strategy::DifferentiationStrategy = PreferAnalytical())
     _expected_information(strategy, ir, θ, backend)
 end
 
-expected_item_information(ir::ItemResponse, θ, strategy::DifferentiationStrategy, backend = nothing) =
-    _expected_information(strategy, ir, θ, backend)
+expected_item_information_factor(ir::ItemResponse, θ, strategy::DifferentiationStrategy,
+    backend = nothing) = _expected_information(strategy, ir, θ, backend)
 
 _expected_information(::PreferAnalytical, ir, θ, backend) = _model_information(ir, θ, backend)
 _expected_information(::AnalyticalOnly, ir, θ, backend) = _model_information(ir, θ, _NoAD())
@@ -260,35 +338,30 @@ function _expected_information(::AutomaticOnly, ir, θ, backend)
 end
 
 function _expected_information(::ComponentwiseAutomatic, ir, θ, backend)
-    _score_information(_component_log_response(ir, θ, _ad_backend(backend))...)
+    logp, J, direction = _component_log_response(ir, θ, _ad_backend(backend))
+    _factor_information(_score_information(logp, J), direction)
 end
 
-# Force AD at the leaves, including the vector-to-vector CumulativeScores
-# transformation. Do not dispatch to a component's analytical derivative.
-_component_predictor(p, i, θ, ad) = _ad_predictor(p, i, θ, ad)
-function _component_predictor(p::ComposedPredictor, i, θ, ad)
-    x, dx = _component_predictor(p.inner, i, θ, ad)
-    z, dz = _component_predictor(p.outer, i, x, ad)
-    z, _chain(dz, dx)
+function _component_log_response(ir, θ, ad)
+    logp, J = _ad_log_response(log_resp_vec(ir), θ, ad)
+    logp, J, nothing
 end
-
-_component_log_response(ir, θ, ad) = _ad_log_response(log_resp_vec(ir), θ, ad)
 _component_log_response(ir::ItemResponse{<:LogItemBank}, θ, ad) =
     _component_log_response(inner_item_response(ir), θ, ad)
 
 function _component_log_response(ir::ItemResponse{<:ResponseItemBank}, θ, ad)
     bank = ir.item_bank
-    η, J = _component_predictor(bank.predictor, ir.index, θ, ad)
+    η, J, direction = _predictor_parts(_ad_predictor, bank.predictor, ir.index, θ, ad)
     f = x -> log_response_probabilities(bank.response_function, x)
     logp, D = _ad_log_response(f, η, ad)
-    logp, _chain(D, J)
+    logp, _chain(D, J), direction
 end
 
 function _component_log_response(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, ad)
-    inner, J = _component_log_response(inner_item_response(ir), θ, ad)
-    all(_omitted_asymptotes(ir.item_bank)) && return inner, J
+    inner, J, direction = _component_log_response(inner_item_response(ir), θ, ad)
+    all(_omitted_asymptotes(ir.item_bank)) && return inner, J, direction
     logp, D = _ad_log_response(_prepare_log_transform(ir), inner, ad)
-    logp, D * J
+    logp, D * J, direction
 end
 
 _model_information(ir, θ, backend) = last(_logp_and_information(ir, θ, backend))
@@ -306,30 +379,32 @@ _model_information(ir::ItemResponse{<:LogItemBank}, θ, backend) =
 _logp_and_information(ir::ItemResponse{<:LogItemBank}, θ, backend) =
     _logp_and_information(inner_item_response(ir), θ, backend)
 
-function _logp_and_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
+function _scores_and_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
     bank = ir.item_bank
-    η, J = predictor_value_and_derivative(bank.predictor, ir.index, θ, backend)
-    r = bank.response_function
-    log_response_probabilities(r, η), _pullback_information(r, η, J, backend)
+    η, J, direction = _predictor_parts(predictor_value_and_derivative, bank.predictor,
+        ir.index, θ, backend)
+    info = _pullback_information(bank.response_function, η, J, backend)
+    η, _factor_information(info, direction)
 end
 
-function _model_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
-    bank = ir.item_bank
-    η, J = predictor_value_and_derivative(bank.predictor, ir.index, θ, backend)
-    _pullback_information(bank.response_function, η, J, backend)
+function _logp_and_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend)
+    η, info = _scores_and_information(ir, θ, backend)
+    log_response_probabilities(ir.item_bank.response_function, η), info
 end
+
+_model_information(ir::ItemResponse{<:ResponseItemBank}, θ, backend) =
+    last(_scores_and_information(ir, θ, backend))
 
 # Separate the shared scalar input from the category-specific transformation.
 # Standalone Thresholds and NominalScores act directly on scalar ability.
-_category_input(p, i, θ, backend) = (p, θ, one(θ))
+_category_input(p, i, θ, backend) = (p, θ, one(θ), nothing)
 function _category_input(p::ComposedPredictor, i, θ, backend)
-    z, gradient = predictor_value_and_derivative(p.inner, i, θ, backend)
-    p.outer, z, gradient
+    z, slope, direction = _predictor_parts(predictor_value_and_derivative, p.inner, i, θ, backend)
+    p.outer, z, slope, direction
 end
 
-# Each logit has gradient rank[k] * gradient. Compute its weighted variance
-# on the scalar scale before forming the single ability-space outer product.
-function _rank_information(logits, ranks, gradient)
+# Each logit has slope rank[k] * slope on the shared scalar scale.
+function _rank_information(logits, ranks, slope, direction)
     logp = log_response_probabilities(Softmax(), logits)
     # Shift by the modal rank to keep small differences and exact ties.
     center = one(eltype(logp)) * ranks[argmax(logp)]
@@ -337,21 +412,32 @@ function _rank_information(logits, ranks, gradient)
     variance = sum(eachindex(logp)) do k
         abs2(_weighted_score(logp[k], (ranks[k] - center) - μ))
     end
-    _pullback_information(variance, gradient)
+    _factor_information(_pullback_information(variance, slope), direction)
 end
 
 function _model_information(ir::ItemResponse{<:PartialCreditBank}, θ, backend)
     p, i = ir.item_bank.predictor, ir.index
-    steps, z, gradient = _category_input(p.inner, i, θ, backend)
+    steps, z, slope, direction = _category_input(p.inner, i, θ, backend)
     logits = p.outer(i, steps(i, z))
-    _rank_information(logits, 0:(length(logits) - 1), gradient)
+    _rank_information(logits, 0:(length(logits) - 1), slope, direction)
 end
 
 function _model_information(ir::ItemResponse{<:NominalScoreBank}, θ, backend)
     i = ir.index
-    scores, z, gradient = _category_input(ir.item_bank.predictor, i, θ, backend)
-    _rank_information(scores(i, z), scores.ranks[i], gradient)
+    scores, z, slope, direction = _category_input(ir.item_bank.predictor, i, θ, backend)
+    _rank_information(scores(i, z), scores.ranks[i], slope, direction)
 end
+
+# Constant wrappers skip evaluation entirely. Retain the same projection
+# column as a nonconstant item when available, even through nested wrappers.
+_fixed_direction(model, i, fallback) = fallback
+_fixed_direction(bank::Union{GuessAndSlipItemBank, LogItemBank}, i, fallback) =
+    _fixed_direction(bank.inner_bank, i, fallback)
+_fixed_direction(bank::ResponseItemBank, i, fallback) =
+    _fixed_direction(bank.predictor, i, fallback)
+_fixed_direction(p::ComposedPredictor, i, fallback) = _fixed_direction(p.inner, i, fallback)
+_fixed_direction(p::Union{LinearPredictor, LinearProjection}, i, fallback) =
+    _item_weight(_weights(p), i)
 
 function _logp_and_information(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, backend)
     bank, i = ir.item_bank, ir.index
@@ -363,7 +449,9 @@ function _logp_and_information(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, bac
         # A constant item needs no derivative, even for an opaque inner bank.
         T = promote_type(typeof(float(scale)), eltype(θ))
         pair = SVector(log(T(s)), log(T(g)))
-        return pair, θ isa Number ? zero(T) : zeros(T, length(θ), length(θ))
+        θ isa Number && return pair, zero(T)
+        direction = _fixed_direction(inner.item_bank, i, Zeros{T}(length(θ)))
+        return pair, RankOneInformation(zero(T), direction)
     end
 
     logp, info = _logp_and_information(inner, θ, backend)
@@ -373,7 +461,7 @@ function _logp_and_information(ir::ItemResponse{<:GuessAndSlipItemBank}, θ, bac
     any(==(-Inf), logp) && return pair, zero(info)
     logscale = log(float(scale))
     factor = exp((logscale + logp[1] - pair[1]) + (logscale + logp[2] - pair[2]))
-    pair, factor * info
+    pair, _scale_information(factor, info)
 end
 
 """
