@@ -15,9 +15,9 @@ function dummy_item_bank(rng::AbstractRNG, model::Union{typeof(GRMItemBank), typ
     model(ComposedPredictor(dummy_predictor(rng, Thresholds, n), projection))
 end
 
-function dummy_item_bank(rng::AbstractRNG, ::Type{NominalItemBank}, n,
+function dummy_item_bank(rng::AbstractRNG, ::typeof(NominalItemBank), n,
         dims::Union{Nothing, Integer} = nothing)
     scores = dummy_predictor(rng, NominalScores, n)
     projection = dummy_predictor(rng, LinearProjection, n, dims)
-    ResponseItemBank(Softmax(), ComposedPredictor(scores, projection))
+    NominalItemBank(ComposedPredictor(scores, projection))
 end

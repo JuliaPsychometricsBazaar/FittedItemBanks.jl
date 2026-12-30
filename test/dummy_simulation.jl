@@ -72,7 +72,7 @@ end
     y = dummy_responses(rng, bank, zeros(n))
     @test count(y) / n ≈ 0.65 atol = 0.02
     for bank in (GRMItemBank(Thresholds([-1.0, 1.0])), GPCMItemBank(Thresholds([-1.0, 1.0])),
-            NominalItemBank([[2, -1, 0]], [1.5], [[0.5, 1.0, -0.5]]))
+            NominalItemBank(; ranks = [[2, -1, 0]], discriminations = [1.5], cut_points = [[0.5, 1.0, -0.5]]))
         ir = ItemResponse(bank, 1)
         y = dummy_responses(rng, bank, fill(0.2, n))
         frequencies = [count(==(k), y) / n for k in responses(ir)]

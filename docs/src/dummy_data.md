@@ -43,7 +43,7 @@ polynomial below has degree five by default. To use a B-spline, substitute
 curve = dummy_predictor(rng, MonotonicPolynomial, 10)
 scores = dummy_predictor(rng, NominalScores, 10)
 nonlinear = ComposedPredictor(curve, projection)
-nominal = ResponseItemBank(Softmax(), ComposedPredictor(scores, nonlinear))
+nominal = NominalItemBank(ComposedPredictor(scores, nonlinear))
 resp_vec(ItemResponse(nominal, 1), θ)
 ```
 

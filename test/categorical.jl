@@ -105,7 +105,7 @@ end
         # differences are z minus the following score-scale thresholds.
         columns = cuts isa AbstractMatrix ? eachcol(cuts) : cuts
         ranks = [1:length(c) for c in columns]
-        old = NominalItemBank(ranks, a, columns)
+        old = NominalItemBank(; ranks, discriminations = a, cut_points = columns)
         thresholds = [-diff(eachindex(c) .* c) for c in columns]
         @test thresholds[2] ≈ [1.0, -1.6]
         new = GPCMItemBank(; thresholds, discriminations = a)
@@ -127,7 +127,7 @@ end
     steps = ComposedPredictor(Thresholds(thresholds), LinearProjection([1.0 2.0; -0.5 0.25]))
     θ = [0.2, 0.3]
     for bank in (ResponseItemBank(CumulativeCdf(Logistic()), steps), GPCMItemBank(steps),
-            NominalItemBank([1 1; 2 3], steps.inner.weights, thresholds))
+            NominalItemBank(; ranks = [1 1; 2 3], discriminations = steps.inner.weights, cut_points = thresholds))
         copy_bank = subset(bank, [2, 1])
         view_bank = subset_view(bank, [2, 1])
         converted = convert_parameter_type(Float32, bank)

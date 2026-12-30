@@ -45,7 +45,7 @@ end
     scores = dummy_predictor(rng, NominalScores, n)
     curve = dummy_predictor(rng, MonotonicPolynomial, n)
     nonlinear = ComposedPredictor(curve, projection)
-    nominal = ResponseItemBank(Softmax(), ComposedPredictor(scores, nonlinear))
+    nominal = NominalItemBank(ComposedPredictor(scores, nonlinear))
     for bank in (grm, gpcm, nominal, CdfItemBank(FittedItemBanks.Normal(), nonlinear))
         @test length(bank) == n
         @test domdims(bank) == 3

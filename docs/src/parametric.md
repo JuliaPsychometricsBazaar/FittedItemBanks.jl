@@ -216,16 +216,18 @@ partial_credit = GPCMItemBank(nonlinear_steps)
 
 [`NominalScores`](@ref) takes a scalar score `z` and returns one logit
 `rank[k] * (z + cut_point[k])` per category. [`NominalItemBank`](@ref)
-combines this transformation with a linear projection and softmax.
+applies softmax to those logits. Use `NominalItemBank(scores)` for a bare
+or composed nominal predictor. The keyword form creates a linear projection
+and replaces the former positional `NominalItemBank(ranks, a, cuts)` constructor.
 
 ```@example predictors
 ranks = [[2, -1, 0], [1, 3]]
 cuts = [[0.5, 1.0, -0.5], [0.1, 0.3]]
 a = [1.5, -0.75]
-nominal = NominalItemBank(ranks, a, cuts)
+nominal = NominalItemBank(; ranks, discriminations = a, cut_points = cuts)
 categories = NominalScores(ranks, cuts)
 linear = ComposedPredictor(categories, LinearProjection(a))
-@assert nominal === ResponseItemBank(Softmax(), linear)
+@assert nominal === NominalItemBank(linear)
 resp_vec(ItemResponse(nominal, 1), 0.5)
 ```
 
@@ -234,9 +236,13 @@ predictor `scores` from above. Its output determines the input to each item's
 category logits.
 
 ```@example predictors
-nonlinear = ResponseItemBank(Softmax(), ComposedPredictor(categories, scores))
+nonlinear = NominalItemBank(ComposedPredictor(categories, scores))
 resp_vec(ItemResponse(nonlinear, 1), [0.5, -0.75])
 ```
+
+Inspect `item_params(nominal, i).outer` for ranks and cut points and
+`item_params(nominal, i).inner.weights` for the discrimination. The full arrays
+belong to `nominal.predictor.outer` and `nominal.predictor.inner`.
 
 For scalar linear models the endpoint probabilities depend on the extreme
 ranks. A negative discrimination reverses the endpoints. Categories tied
@@ -269,8 +275,8 @@ matrix instead.
 
 ```@example predictors
 row = reshape(a, 1, :)
-scalar_bank = NominalItemBank(ranks, vec(row), cuts)
-vector_bank = NominalItemBank(ranks, row, cuts)
+scalar_bank = NominalItemBank(; ranks, discriminations = vec(row), cut_points = cuts)
+vector_bank = NominalItemBank(; ranks, discriminations = row, cut_points = cuts)
 @assert resp_vec(ItemResponse(scalar_bank, 1), 0.5) ≈
         resp_vec(ItemResponse(vector_bank, 1), [0.5])
 item_params(scalar_bank, 1)

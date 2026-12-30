@@ -47,12 +47,16 @@ function convert_parameter_type(T::Type, p::NominalScores)
     NominalScores([T.(r) for r in p.ranks], [T.(d) for d in p.cut_points])
 end
 
-"""
-    NominalItemBank(ranks, discriminations, cut_points)
+const NominalScorePredictor = Union{NominalScores, ComposedPredictor{<:NominalScores}}
 
-Apply [`LinearProjection`](@ref), [`NominalScores`](@ref) and [`Softmax`](@ref)
-in that order. A vector of discriminations selects scalar abilities. A matrix
-selects vector abilities, with one column per item.
+"""
+    NominalItemBank(scores)
+    NominalItemBank(; ranks, cut_points, discriminations)
+
+Apply [`Softmax`](@ref) to [`NominalScores`](@ref), either directly or after
+a scalar-valued predictor. The keyword form uses a [`LinearProjection`](@ref).
+A vector of discriminations selects scalar abilities and a matrix selects
+vector abilities, with one column per item.
 
 ### References:
 
@@ -61,32 +65,15 @@ selects vector abilities, with one column per item.
     Psychometrika.
    ](https://doi.org/10.1007/BF02291411)
 """
-const NominalItemBank{R, C, A} =
-    ResponseItemBank{Softmax, ComposedPredictor{NominalScores{R, C}, LinearProjection{A}}}
+NominalItemBank(scores::NominalScorePredictor) = ResponseItemBank(Softmax(), scores)
 
-function NominalItemBank(ranks, discriminations, cut_points)
+function NominalItemBank(; ranks, cut_points, discriminations)
     scores = NominalScores(ranks, cut_points)
-    ResponseItemBank(Softmax(), ComposedPredictor(scores, LinearProjection(discriminations)))
+    NominalItemBank(ComposedPredictor(scores, LinearProjection(discriminations)))
 end
 
-# Keep the nominal model's parameter names on the linear composition.
-function item_params(p::ComposedPredictor{<:NominalScores, <:LinearProjection}, i)
-    (; ranks = p.outer.ranks[i], discrimination = _item_weight(p.inner.weights, i),
-        cut_points = p.outer.cut_points[i])
-end
-
-function Base.getproperty(bank::NominalItemBank, name::Symbol)
-    name === :discriminations && return bank.predictor.inner.weights
-    name === :ranks && return bank.predictor.outer.ranks
-    name === :cut_points && return bank.predictor.outer.cut_points
-    getfield(bank, name)
-end
-
-Base.propertynames(::NominalItemBank, private::Bool = false) =
-    (:response_function, :predictor, :ranks, :discriminations, :cut_points)
-
-const ScalarNominalBank = Union{ResponseItemBank{Softmax, <:NominalScores},
-    NominalItemBank{<:Any, <:Any, <:AbstractVector}}
+const ScalarNominalBank = ResponseItemBank{Softmax, <:Union{NominalScores,
+    ComposedPredictor{<:NominalScores, <:LinearProjection{<:AbstractVector}}}}
 
 # At either limit the categories with the extreme slope survive. For ties
 # their finite intercepts still determine their relative probabilities.

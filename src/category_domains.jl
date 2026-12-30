@@ -1,6 +1,6 @@
 const GradedBank = ResponseItemBank{<:CumulativeCdf, <:StepPredictor}
 const PartialCreditBank = ResponseItemBank{Softmax, <:ComposedPredictor{CumulativeScores, <:StepPredictor}}
-const NominalScoreBank = ResponseItemBank{Softmax, <:Union{NominalScores, ComposedPredictor{<:NominalScores}}}
+const NominalScoreBank = ResponseItemBank{Softmax, <:NominalScorePredictor}
 const ProjectedCategoryBank = Union{GradedBank, PartialCreditBank, NominalScoreBank}
 
 # Bound the region where neither endpoint category dominates, on the score

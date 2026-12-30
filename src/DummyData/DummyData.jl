@@ -8,7 +8,7 @@ using BSplines
 import ..ItemBank2PL, ..ItemBank3PL, ..ItemBank4PL
 import ..AbstractItemBank, ..DomainType, ..OneDimContinuousDomain, ..VectorContinuousDomain, ..domdims
 import ..ResponseType, ..BooleanResponse, ..MultinomialResponse
-import ..GuessAndSlipItemBank, ..CdfItemBank, ..ResponseItemBank, ..Softmax, ..std_logistic
+import ..GuessAndSlipItemBank, ..CdfItemBank, ..std_logistic
 import ..DifficultyDiscrimination, ..SlopeIntercept, ..LinearProjection, ..ComposedPredictor
 import ..Thresholds, ..NominalScores, ..MonotonicPolynomial, ..BSplinePredictor
 import ..ItemResponse, ..resp_vec, ..responses
