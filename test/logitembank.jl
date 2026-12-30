@@ -1,7 +1,7 @@
 using Test
 using FittedItemBanks
 using FittedItemBanks: ULogarithmic, Normal, Logistic, VectorOfVectors,
-                       gauss_kern, uni_kern
+                       gauss_kern, uni_kern, subset, subset_view, convert_parameter_type
 using BSplines
 
 @testset "response and metadata forwarding" begin
@@ -89,6 +89,7 @@ using BSplines
             @test ResponseType(bank) == ResponseType(inner)
             for i in eachindex(bank)
                 ir, inner_ir = ItemResponse(bank, i), ItemResponse(inner, i)
+                @test item_params(bank, i) == item_params(inner, i)
                 @test responses(ir) == responses(inner_ir)
                 @test num_response_categories(ir) == num_response_categories(inner_ir)
                 for θ in abilities
@@ -110,6 +111,74 @@ using BSplines
                     end
                 end
             end
+        end
+    end
+end
+
+@testset "logarithmic wrapper transformations" begin
+    difficulties = [-0.5, 0.0, 0.75]
+    guesses = [0.1, 0.2, 0.3]
+    base = ItemBank2PL(difficulties, [1.0, 0.5, 1.5])
+    bank = LogItemBank(GuessAndSlipItemBank(base; guesses))
+    idxs = [3, 1]
+    copied = @inferred subset(bank, idxs)
+    viewed = @inferred subset_view(bank, idxs)
+    for selected in (copied, viewed)
+        @test selected isa LogItemBank{<:GuessAndSlipItemBank}
+        @test length(selected) == length(idxs)
+        for (i, j) in pairs(idxs)
+            @test item_params(selected, i) == item_params(bank, j)
+            @test resp_vec(ItemResponse(selected, i), 0.25) == resp_vec(ItemResponse(bank, j), 0.25)
+        end
+    end
+    difficulties[3] = 1.25
+    guesses[3] = 0.05
+    @test item_params(viewed, 1) == item_params(bank, 3)
+    @test item_params(copied, 1) == (; difficulty = 0.75, discrimination = 1.5, guess = 0.3)
+
+    single = @inferred convert_parameter_type(Float32, bank)
+    @test single isa LogItemBank{<:GuessAndSlipItemBank}
+    params = @inferred item_params(single, 3)
+    @test keys(params) == (:difficulty, :discrimination, :guess)
+    @test all(x -> x isa Float32, params)
+    @test eltype(resp_vec(ItemResponse(single, 3), 0.25f0)) === ULogarithmic{Float32}
+    @test log_resp_vec(ItemResponse(single, 3), 0.25f0) ≈ log_resp_vec(ItemResponse(bank, 3), 0.25)
+end
+
+@testset "logarithmic categorical banks" begin
+    cuts = [[-0.4, 0.6], [-0.8, 0.1, 0.9]]
+    a = [0.7, 1.3]
+    for inner in (NominalItemBank(; ranks = [[1, 2], [2, -1, 0]], cut_points = cuts, discriminations = a),
+            GRMItemBank(; thresholds = cuts, discriminations = a),
+            GPCMItemBank(; thresholds = cuts, discriminations = a))
+        bank = LogItemBank(inner)
+        copied = @inferred subset(bank, [2, 1])
+        viewed = @inferred subset_view(bank, [2, 1])
+        single = @inferred convert_parameter_type(Float32, bank)
+        for (i, j) in enumerate((2, 1))
+            ir = ItemResponse(inner, j)
+            for selected in (copied, viewed)
+                @test selected isa LogItemBank
+                @test item_params(selected, i) == item_params(inner, j)
+                @test responses(ItemResponse(selected, i)) == responses(ir)
+                @test log_resp_vec(ItemResponse(selected, i), 0.25) == log_resp_vec(ir, 0.25)
+            end
+            ps = resp_vec(ItemResponse(single, j), 0.25f0)
+            @test eltype(ps) === ULogarithmic{Float32}
+            @test log.(ps) ≈ log_resp_vec(ir, 0.25)
+        end
+    end
+end
+
+@testset "prepared log evaluator forwarding" begin
+    inner = ItemBank4PL([-0.5, 0.75], [1.0, 1.5], 0.2, 0.1)
+    bank = LogItemBank(inner)
+    for i in eachindex(bank)
+        ir = ItemResponse(bank, i)
+        evaluate = @inferred log_resp_vec(ir)
+        @test evaluate === log_resp_vec(ItemResponse(inner, i))
+        for θ in (-1000.0, 0.25, 1000.0)
+            @test (@inferred evaluate(θ)) ≈ log_resp_vec(ir, θ)
         end
     end
 end
