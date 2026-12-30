@@ -34,7 +34,7 @@ num_scores(p::NominalScores, i) = length(p.ranks[i])
 
 function _prepare_predictor(p::NominalScores, i)
     ranks, cuts = p.ranks[i], p.cut_points[i]
-    (z::Real) -> SVector{length(ranks)}(ranks .* (z .+ cuts))
+    (z::Real) -> ranks .* (z .+ cuts)
 end
 
 (p::NominalScores)(i, z) = _prepare_predictor(p, i)(z)
@@ -85,7 +85,7 @@ function _nominal_endpoint(ir::ItemResponse{<:ScalarNominalBank}, upper)
     offsets = scores(i, zero(a))
     iszero(a) && return response_probabilities(Softmax(), offsets)
     extreme = upper == (a > 0) ? maximum(ranks) : minimum(ranks)
-    logits = map(SVector{length(ranks)}(ranks), offsets) do r, b
+    logits = map(ranks, offsets) do r, b
         r == extreme ? float(b) : oftype(float(b), -Inf)
     end
     response_probabilities(Softmax(), logits)

@@ -72,6 +72,17 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     push!(fixtures, ("polynomial", polynomial, scalar_points, true))
     push!(fixtures, ("B-spline", spline, scalar_points, true))
 
+    @testset "parametric response inference" begin
+        for (name, bank, points, _) in fixtures
+            @testset "$name" begin
+                ir = ItemResponse(bank, 1)
+                θ = first(points)
+                @test length(@inferred resp_vec(ir, θ)) == num_response_categories(ir)
+                @test length(@inferred log_resp_vec(ir, θ)) == num_response_categories(ir)
+            end
+        end
+    end
+
     shared = DichotomousPointsItemBank([-2.0, 0.0, 2.0], [0.0 0.1; 0.4 0.6; 1.0 0.9])
     with_logs = DichotomousPointsWithLogsItemBank(shared)
     multi = MultiGridDichotomousPointsItemBank(

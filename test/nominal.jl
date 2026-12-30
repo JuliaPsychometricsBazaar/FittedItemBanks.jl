@@ -31,7 +31,7 @@ end
                     ir = ItemResponse(bank, item)
                     expected = nominal_probability_reference(item_ranks, discriminations, cuts, item, θ)
                     p = resp_vec(ir, θ)
-                    @test p isa SVector
+                    @test length(p) == length(expected)
                     @test all(q -> isfinite(q) && 0 <= q <= 1, p)
                     @test sum(p) ≈ 1.0
                     for (j, outcome) in enumerate(responses(ir))
@@ -42,6 +42,47 @@ end
             end
         end
     end
+end
+
+function test_nominal_inference(bank, θ, ::Type{V}) where {V}
+    predict = bank.predictor
+    for i in eachindex(bank)
+        ir = ItemResponse(bank, i)
+        @test (@inferred predict(i, θ)) isa V
+        p = @inferred resp_vec(ir, θ)
+        lp = @inferred log_resp_vec(ir, θ)
+        @test p isa V
+        @test lp isa V
+        @test length(p) == num_response_categories(ir)
+        @test exp.(lp) ≈ p
+        evaluate = @inferred log_resp_vec(ir)
+        @test (@inferred evaluate(θ)) ≈ lp
+        for k in responses(ir)
+            @test (@inferred resp(ir, k, θ)) == p[k]
+            @test (@inferred log_resp(ir, k, θ)) == lp[k]
+        end
+    end
+end
+
+@testset "nominal inference across category storage and ability shapes" begin
+    # Both items have the same ItemResponse type but different category counts.
+    ranks = [[1, 2], [2, -1, 0]]
+    for T in (Float32, Float64)
+        cut_points = [T[-0.4, 0.6], T[0.5, 1.0, -0.5]]
+        scalar = NominalItemBank(; ranks, cut_points, discriminations = T[0.7, 1.3])
+        multi = NominalItemBank(; ranks, cut_points, discriminations = T[0.7 1.3; -0.2 0.4])
+        test_nominal_inference(scalar, T(0.25), Vector{T})
+        test_nominal_inference(multi, T[0.25, -0.5], Vector{T})
+    end
+
+    columns = NominalScores([1 2; 2 -1], [-0.4 0.5; 0.6 1.0])
+    test_nominal_inference(NominalItemBank(columns), 0.25, Vector{Float64})
+    fixed = NominalScores([SVector(1, 2)], [SVector(-0.4, 0.6)])
+    static_bank = NominalItemBank(fixed)
+    test_nominal_inference(static_bank, 0.25, SVector{2, Float64})
+    ir = ItemResponse(static_bank, 1)
+    @test (@inferred FittedItemBanks.minabilresp(ir)) isa SVector{2, Float64}
+    @test (@inferred FittedItemBanks.maxabilresp(ir)) isa SVector{2, Float64}
 end
 
 @testset "equal logits and single-category items" begin
@@ -123,8 +164,8 @@ end
     low, high = [0.0, 1.0, 0.0, 0.0], [0.25, 0.0, 0.75, 0.0]
     for a in (2.0, -2.0, 0.0)
         ir = ItemResponse(NominalItemBank(; ranks, discriminations = [a], cut_points = cuts), 1)
-        left = FittedItemBanks.minabilresp(ir)
-        right = FittedItemBanks.maxabilresp(ir)
+        left = @inferred FittedItemBanks.minabilresp(ir)
+        right = @inferred FittedItemBanks.maxabilresp(ir)
         @test left ≈ resp_vec(ir, -1000.0)
         @test right ≈ resp_vec(ir, 1000.0)
         if iszero(a)
@@ -137,7 +178,7 @@ end
     end
     tied = NominalItemBank(; ranks = [[1, 1]], discriminations = Float32[2], cut_points = [Float32[0, 1]])
     ir = ItemResponse(tied, 1)
-    @test eltype(FittedItemBanks.maxabilresp(ir)) === Float32
+    @test (@inferred FittedItemBanks.maxabilresp(ir)) isa Vector{Float32}
     @test FittedItemBanks.minabilresp(ir) == FittedItemBanks.maxabilresp(ir)
     @test item_bank_domain(tied) == (-Inf, Inf)
 end
@@ -153,6 +194,7 @@ end
     bank = NominalItemBank(ComposedPredictor(scores, p))
     @test bank === ResponseItemBank(Softmax(), ComposedPredictor(scores, p))
     θ = [0.5, 0.25]
+    test_nominal_inference(bank, θ, Vector{Float64})
     @test domdims(bank) == 2
     @test log_resp_vec(ItemResponse(bank, 1))(θ) ≈
           log_resp_vec(ItemResponse(scalar, 1), curve(1, -0.875))
