@@ -40,7 +40,7 @@ public component_description, predictor_description
 public subset, subset_view
 public item_log_ys
 
-using Distributions: Distribution, ContinuousUnivariateDistribution, Logistic, Normal,
+using Distributions: ContinuousUnivariateDistribution, Logistic, Normal,
                      cdf, ccdf, logcdf, logccdf, params, quantile
 using Lazy: @forward
 using ArraysOfArrays: VectorOfVectors

@@ -33,6 +33,7 @@ struct UnknownPredictor end
 FittedItemBanks.DomainType(::UnknownPredictor) = OneDimContinuousDomain()
 
 struct NamedPredictor end
+Base.length(::NamedPredictor) = 1
 FittedItemBanks.DomainType(::NamedPredictor) = OneDimContinuousDomain()
 FittedItemBanks.predictor_description(::NamedPredictor) =
     (; short = "Cubic", long = "cubic polynomial", slug = "degree_3")
@@ -64,6 +65,8 @@ end
     @test model_description(custom; format = :short) == "Cubic Logistic"
     @test model_description(custom; format = :slug) == "degree_3_logistic"
     @test occursin("cubic polynomial", model_description(custom))
+    steps = ComposedPredictor(Thresholds([0.0]), NamedPredictor())
+    @test model_description(GPCMItemBank(steps); format = :slug) == "degree_3_gpcm"
     @test model_description(ResponseItemBank(Softmax(), Thresholds([1.0, 2.0])); format = :short) ==
           "Thresholds Softmax"
 end
@@ -123,4 +126,52 @@ struct BarePredictor end
     end
     scaled = CdfItemBank(FittedItemBanks.normal_scaled_logistic, SlopeIntercept([0.0], [1.0]))
     @test model_description(FittedItemBanks.convert_parameter_type(Float32, scaled); format = :short) == "2PLN"
+end
+
+struct DescribedBank <: AbstractItemBank end
+Base.length(::DescribedBank) = 2
+FittedItemBanks.DomainType(::DescribedBank) = VectorContinuousDomain()
+FittedItemBanks.domdims(::DescribedBank) = 2
+FittedItemBanks.ResponseType(::DescribedBank) = BooleanResponse()
+FittedItemBanks.component_description(::DescribedBank) =
+    (; short = "Example", long = "Example bank", slug = "example_bank")
+
+struct DescribedSmoother <: Smoother end
+FittedItemBanks.component_description(::DescribedSmoother) =
+    (; short = "Local", long = "local", slug = "local")
+
+@testset "extension points and fallbacks" begin
+    @test model_description(DescribedBank(); format = :slug) == "example_bank_mirt_2d"
+    @test model_description(LogItemBank(DescribedBank()); format = :short) == "Example MIRT 2D"
+    @test occursin("Example bank", sprint(FittedItemBanks.power_summary, DescribedBank()))
+    grid = DichotomousPointsItemBank([0.0, 1.0], [0.3; 0.7;;])
+    custom = DichotomousSmoothedItemBank(grid, DescribedSmoother())
+    @test model_description(custom; format = :slug) == "local_binary"
+    @test model_description(custom; format = :short) == "Local binary"
+    @test_throws ArgumentError model_description(grid; format = "slug")
+    @test_throws ArgumentError model_description(grid; format = missing)
+    @test_throws ArgumentError model_description(grid; format = :name)
+end
+
+@testset "boundary cases" begin
+    empty_bank = GRMItemBank(Thresholds(Vector{Vector{Float64}}()))
+    summary = sprint(FittedItemBanks.power_summary, empty_bank)
+    @test occursin("Number of items: 0", summary)
+    @test !occursin("Number of response categories", summary)
+    @test model_description(empty_bank; format = :slug) == "grm"
+    linear = SlopeIntercept([-0.5], [1.5])
+    bank = CdfItemBank(Normal(), linear)
+    @test model_description(GuessAndSlipItemBank(bank; slips = 0.1); format = :short) ==
+          "2PNO + slipping"
+    @test model_description(GuessAndSlipItemBank(bank); format = :slug) == "2pno"
+    @test model_description(bank; format = :slug) ==
+          model_description(reparameterize(DifficultyDiscrimination, bank); format = :slug)
+    @test occursin("slope-intercept", model_description(bank))
+    @test occursin("difficulty-discrimination", model_description(reparameterize(DifficultyDiscrimination, bank)))
+    withenv("LANG" => "C.UTF-8") do
+        upper = GuessAndSlipItemBank(ItemBank2PL([0.1], [1.2; 0.7;;]); slips = 0.1)
+        @test startswith(model_description(upper), "Three-parameter logistic model with slipping")
+        @test occursin("two-dimensional", model_description(upper))
+        @test model_description(upper; format = :slug) == "3plu_mirt_2d"
+    end
 end

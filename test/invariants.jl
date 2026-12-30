@@ -6,6 +6,14 @@ using BSplines
 
 const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
 
+function test_model_description(bank)
+    description = model_description(bank)
+    @test !isempty(description)
+    @test !isempty(model_description(bank; format = :short))
+    @test occursin(r"^[a-z0-9]+(_[a-z0-9]+)*$", model_description(bank; format = :slug))
+    @test startswith(sprint(FittedItemBanks.power_summary, bank), description)
+end
+
 @testset "item bank invariants" begin
     @test BankTests !== nothing
     scalar_points = [-1000.0, -40.0, -0.7, 0.0, 0.9, 40.0, 1000.0]
@@ -70,6 +78,8 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     spline = CdfItemBank(Logistic(), BSplinePredictor([BSplineBasis(4, [-2.0, 2.0]) for _ in 1:2],
         VectorOfVectors([[-2.0, -0.5, 0.5, 2.0], [-1.0, 0.0, 1.0, 3.0]])))
     push!(fixtures, ("polynomial", polynomial, scalar_points, true))
+    @test model_description(spline; format = :short) == "B-spline Logistic"
+    @test model_description(spline; format = :slug) == "b_spline_logistic"
     push!(fixtures, ("B-spline", spline, scalar_points, true))
 
     @testset "parametric response inference" begin
@@ -91,6 +101,7 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     for (name, points_bank) in (("shared grid", shared), ("per-item grid", multi),
             ("cached logs", with_logs))
         @testset "$name" begin
+            test_model_description(points_bank)
             BankTests.test_points_item_bank(points_bank)
         end
         push!(fixtures, ("$name nearest neighbor",
@@ -115,6 +126,7 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     @test concrete_types == tested_types
     for (name, bank, points, positive) in fixtures
         @testset "$name" begin
+            test_model_description(bank)
             BankTests.test_item_bank(bank, points; strictly_positive=positive)
         end
     end
