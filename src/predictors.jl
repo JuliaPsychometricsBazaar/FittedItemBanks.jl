@@ -120,35 +120,3 @@ subset(p::LinearPredictor, idxs) = _map_parameters(a -> copy(selectdim(a, ndims(
 subset_view(p::LinearPredictor, idxs) = _map_parameters(a -> selectdim(a, ndims(a), idxs), p)
 convert_parameter_type(T::Type, p::LinearPredictor) =
     _map_parameters(a -> convert(AbstractArray{T}, a), p)
-
-# Convert the distribution quantile to a boundary in the predictor's input.
-_score_boundary(p, i, outcome, z) = _inverse_score(p, i, z)
-
-function _score_interval(::OneDimContinuousDomain, p, i, outcome, z)
-    t = _score_boundary(p, i, outcome, z)
-    outcome ? (t..Inf) : (-Inf..t)
-end
-
-_projection_boundary(p, i, outcome, z) = (p, z)
-
-function _score_interval(::VectorContinuousDomain, p, i, outcome, z; reference_point)
-    p, z = _projection_boundary(p, i, outcome, z)
-    a = _item_weight(_weights(p), i)
-    c0 = p(i, reference_point)
-    acc = Vector{IntervalUnion}(undef, length(a))
-    for (d, a_d) in pairs(a)
-        if a_d != 0
-            t = (z - c0) / a_d
-            if outcome == (a_d > 0)
-                acc[d] = IntervalUnion((Interval(t, Inf),))
-            else
-                acc[d] = IntervalUnion((Interval(-Inf, t),))
-            end
-        elseif outcome ? c0 >= z : c0 <= z
-            acc[d] = IntervalUnion((Interval(-Inf, Inf),))
-        else
-            acc[d] = IntervalUnion(())
-        end
-    end
-    return acc
-end

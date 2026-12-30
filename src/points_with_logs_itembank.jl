@@ -28,10 +28,6 @@ end
 @forward DichotomousPointsWithLogsItemBank.inner_bank Base.length,
 domdims, item_bank_xs, ResponseType, DomainType
 
-function item_domain(ir::ItemResponse{<:DichotomousPointsWithLogsItemBank}; kwargs...)
-    item_domain(inner_item_response(ir); kwargs...)
-end
-
 function item_xs(ir::ItemResponse{<:DichotomousPointsWithLogsItemBank})
     item_xs(inner_item_response(ir))
 end

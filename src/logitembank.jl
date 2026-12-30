@@ -14,6 +14,9 @@ end
 
 inner_item_response(ir::ItemResponse{<:LogItemBank}) = ItemResponse(ir.item_bank.inner_bank, ir.index)
 
+_transition_domain(ir::ItemResponse{<:LogItemBank}, mass) =
+    _transition_domain(inner_item_response(ir), mass)
+
 function resp(ir::ItemResponse{<:LogItemBank}, θ)
     exp(ULogarithmic, log_resp(inner_item_response(ir), θ))
 end

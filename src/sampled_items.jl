@@ -21,6 +21,11 @@ quad_kern(u) = u >= -1 && u <= 1 ? 1.0 - u^2 : 0.0
 
 abstract type PointsItemBank <: AbstractItemBank end
 
+function _transition_domain(ir::ItemResponse{<:PointsItemBank}, mass)
+    xs = item_xs(ir)
+    first(xs), last(xs)
+end
+
 num_response_categories(::ItemResponse{<:PointsItemBank}) = 2
 
 """
@@ -60,10 +65,6 @@ function item_bank_xs(item_bank::DichotomousPointsItemBank)
     item_bank.xs
 end
 
-function item_domain(ir::ItemResponse{<:DichotomousPointsItemBank}; kwargs...)
-    ir.item_bank.xs[1]..ir.item_bank.xs[end]
-end
-
 function item_xs(ir::ItemResponse{<:DichotomousPointsItemBank})
     ir.item_bank.xs
 end
@@ -91,10 +92,6 @@ domdims(::MultiGridDichotomousPointsItemBank) = 0
 ResponseType(::MultiGridDichotomousPointsItemBank) = BooleanResponse()
 function Base.length(item_bank::MultiGridDichotomousPointsItemBank)
     length(item_bank.ys)
-end
-
-function item_domain(ir::ItemResponse{<:MultiGridDichotomousPointsItemBank}; kwargs...)
-    ir.item_bank.xs[ir.index][1]..ir.item_bank.xs[ir.index][end]
 end
 
 function item_xs(ir::ItemResponse{<:MultiGridDichotomousPointsItemBank})
@@ -182,9 +179,8 @@ end
 
 _subset_smoother(smoother::NearestNeighborSmoother, _) = smoother
 
-function item_domain(ir::ItemResponse{<:DichotomousSmoothedItemBank}; kwargs...)
-    item_domain(ItemResponse(ir.item_bank.inner_bank, ir.index); kwargs...)
-end
+_transition_domain(ir::ItemResponse{<:DichotomousSmoothedItemBank}, mass) =
+    _transition_domain(inner_item_response(ir), mass)
 
 function resp_vec(ir::ItemResponse{<:DichotomousSmoothedItemBank}, θ)
     resp1 = resp(ir, θ)

@@ -48,7 +48,7 @@ public AbstractResponseFunction, log_response_probabilities, response_probabilit
 import DifferentiationInterface as DI
 using LinearAlgebra: Symmetric, SymTridiagonal
 using Distributions: ContinuousUnivariateDistribution, Logistic, Normal,
-                     cdf, ccdf, logcdf, logccdf, logpdf, params, quantile
+                     cdf, ccdf, logcdf, logccdf, logpdf, params, quantile, cquantile
 using Lazy: @forward
 using ArraysOfArrays: VectorOfVectors
 using FillArrays: Fill, Zeros
@@ -69,10 +69,6 @@ using IntervalSets
 using PsychometricsBazaarBase.IntervalUnions
 
 const default_mass = 1e-2
-
-# IntervalUnions' own infimum/supremum are broken (calls undefined `infinimum`)
-interval_union_infimum(iu::IntervalUnion) = minimum(IntervalSets.infimum, iu.ints)
-interval_union_supremum(iu::IntervalUnion) = maximum(IntervalSets.supremum, iu.ints)
 
 """
 $(TYPEDEF)
@@ -233,169 +229,6 @@ function responses(::MultinomialResponse, ir::ItemResponse)
     1:num_response_categories(ir)
 end
 
-"""
-Binary search for the point x where f(x) = target += precis given f is assumed as monotonically increasing.
-"""
-function _search(
-        f::F,
-        lim_lower,
-        lim_upper,
-        target,
-        precis;
-        max_iters = 50
-) where {F}
-    lower = lim_lower
-    upper = lim_upper
-    for _ in 1:max_iters
-        pivot = lower + (upper - lower) / 2
-        y = f(pivot)
-        if target - precis <= y <= target + precis
-            return pivot
-        elseif y < target
-            lower = pivot
-        else
-            upper = pivot
-        end
-    end
-    error("Could not find point after $max_iters iterations")
-end
-
-function search_per_dim(::VectorContinuousDomain, ir, lo, hi, start, target, thresh)
-    buf = copy(start)
-    bests = Array{Float64}(undef, size(lo))
-    for idx in eachindex(lo)
-        function partial_deriv(θ)
-            buf[idx] = θ
-            max(abs.(resp_vec(ir, buf) .- target))
-        end
-        bests[idx] = _search(partial_deriv, lo[idx], hi[idx], 0, thresh)
-        buf[idx] = start[idx]
-    end
-    bests
-end
-
-function search_per_dim(::OneDimContinuousDomain, ir, lo, hi, start, target, thresh)
-    function partial_deriv(θ)
-        maximum(abs.(resp_vec(ir, θ) .- target))
-    end
-    _search(partial_deriv, lo, hi, 0, thresh)
-end
-
-"""
-$(TYPEDSIGNATURES)
-
-Given an item bank, this function returns the domain of the item bank, i.e. the
-range (lo, hi) which includes for each item the range in which the the item
-response function is changing.
-"""
-function item_bank_domain(
-        item_bank::AbstractItemBank;
-        zero_symmetric = false,
-        items = eachindex(item_bank),
-        thresh = nothing
-)
-    return item_bank_domain(
-        DomainType(item_bank),
-        item_bank;
-        zero_symmetric = zero_symmetric,
-        items = items,
-        thresh = thresh
-    )
-end
-
-function item_bank_domain(
-        ::OneDimContinuousDomain,
-        item_bank::AbstractItemBank;
-        zero_symmetric = false,
-        items = eachindex(item_bank),
-        thresh = nothing
-)
-    if length(item_bank) == 0
-        return (NaN, NaN)
-    end
-    acc = IntervalUnion(())
-    for item_idx in items
-        ir = ItemResponse(item_bank, item_idx)
-        if thresh === nothing
-            interval = item_domain(ir)
-        else
-            interval = item_domain(ir; mass = thresh)
-        end
-        acc = union(acc, interval)
-    end
-    lo, hi = interval_union_infimum(acc), interval_union_supremum(acc)
-    if zero_symmetric
-        dist = max(abs(lo), abs(hi))
-        (-dist, dist)
-    else
-        (lo, hi)
-    end
-end
-
-function item_bank_domain(
-        ::VectorContinuousDomain,
-        item_bank::AbstractItemBank;
-        zero_symmetric = false,
-        items = eachindex(item_bank),
-        thresh = nothing,
-        reference_point = nothing
-)
-    ndims = domdims(item_bank)
-    if reference_point === nothing
-        reference_point = zeros(ndims)
-    end
-    acc = IntervalUnion[IntervalUnion(()) for _ in 1:ndims]
-    for item_idx in items
-        ir = ItemResponse(item_bank, item_idx)
-        if thresh === nothing
-            per_dim = item_domain(DomainType(item_bank), ir; reference_point = reference_point)
-        else
-            per_dim = item_domain(
-                DomainType(item_bank), ir; reference_point = reference_point, mass = thresh)
-        end
-        for d in 1:ndims
-            acc[d] = union(acc[d], per_dim[d])
-        end
-    end
-    lo = [interval_union_infimum(s) for s in acc]
-    hi = [interval_union_supremum(s) for s in acc]
-    if zero_symmetric
-        dist = max.(abs.(lo), abs.(hi))
-        (-dist, dist)
-    else
-        (lo, hi)
-    end
-end
-
-function item_domain(::OneDimContinuousDomain, ir::ItemResponse; mass = default_mass)
-    acc = IntervalUnion(())
-    for resp_cat in responses(ir)
-        acc = union(acc, item_response_category_uncertain(ir, resp_cat; mass = mass))
-    end
-    return complement(acc)
-end
-
-function item_domain(::VectorContinuousDomain, ir::ItemResponse;
-        reference_point=nothing, mass = default_mass)
-    nd = domdims(ir.item_bank)
-    if reference_point === nothing
-        reference_point = zeros(nd)
-    end
-    acc = IntervalUnion[IntervalUnion(()) for _ in 1:nd]
-    for resp_cat in responses(ir)
-        per_dim = item_response_category_uncertain(ir, resp_cat;
-            reference_point = reference_point, mass = mass)
-        for d in 1:nd
-            acc[d] = union(acc[d], per_dim[d])
-        end
-    end
-    return [complement(a) for a in acc]
-end
-
-function item_domain(ir::ItemResponse; kwargs...)
-    item_domain(DomainType(ir.item_bank), ir; kwargs...)
-end
-
 VectorOfVectorsFloat64 = typeof(VectorOfVectors{Float64}())
 
 """
@@ -494,6 +327,7 @@ include("./sampled_items.jl")
 include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
 include("./category_domains.jl")
+include("./domains.jl")
 include("./guess_slip_items.jl")
 include("./information.jl")
 include("./reparameterize.jl")

@@ -107,33 +107,14 @@ end
 
 log_resp(ir::ItemResponse{<:CdfItemBank}, θ) = log_resp(ir, true, θ)
 
-function item_response_category_uncertain(ir::ItemResponse{<:CdfItemBank}, outcome;
-        mass = default_mass, kwargs...)
-    z = quantile(ir.item_bank.response_function.distribution, outcome ? 1 - mass : mass)
-    _score_interval(DomainType(ir.item_bank), ir.item_bank.predictor, ir.index, outcome, z;
-        kwargs...)
-end
-
 const ScalarLinearCdfItemBank = CdfItemBank{<:Any, <:Union{
     DifficultyDiscrimination{<:Any, <:AbstractVector}, SlopeIntercept{<:Any, <:AbstractVector}}}
 
-maxabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(0.0, 1.0)
-minabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(1.0, 0.0)
-
-# For MIRT with a reference point, project it onto each bounding hyperplane.
-function item_domain(ir::ItemResponse{<:CdfItemBank};
-        reference_point = nothing, mass = default_mass)
-    domain = DomainType(ir.item_bank)
-    if reference_point === nothing || domain isa OneDimContinuousDomain
-        return item_domain(domain, ir; mass)
-    end
-    function nearest_point(outcome)
-        z = quantile(ir.item_bank.response_function.distribution, outcome ? 1 - mass : mass)
-        p, threshold = _projection_boundary(ir.item_bank.predictor, ir.index, outcome, z)
-        a = _item_weight(_weights(p), ir.index)
-        c0 = p(ir.index, reference_point)
-        reference_point .+ ((threshold - c0) / sum(abs2, a)) .* a
-    end
-    left, right = nearest_point(false), nearest_point(true)
-    return (min.(left, right), max.(left, right))
+function _binary_endpoint(ir, upper)
+    a = _item_weight(_weights(ir.item_bank.predictor), ir.index)
+    iszero(a) && return resp_vec(ir, zero(a))
+    upper == (a > 0) ? SVector(0.0, 1.0) : SVector(1.0, 0.0)
 end
+
+maxabilresp(ir::ItemResponse{<:ScalarLinearCdfItemBank}) = _binary_endpoint(ir, true)
+minabilresp(ir::ItemResponse{<:ScalarLinearCdfItemBank}) = _binary_endpoint(ir, false)
