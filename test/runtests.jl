@@ -41,6 +41,10 @@ end
     include("./nominal.jl")
 end
 
+@testset "item domains" begin
+    include("./domains.jl")
+end
+
 @testset "Gaussian smoothing" begin
     include("./gaussian_smoothing.jl")
 end

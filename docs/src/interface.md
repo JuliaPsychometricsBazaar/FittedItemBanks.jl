@@ -37,6 +37,30 @@ BooleanResponse
 MultinomialResponse
 ```
 
+## Ability ranges
+
+[`item_bank_domain`](@ref) gives a range for plotting or integrating item
+responses. For a monotone transition, `thresh` specifies the fraction of the
+transition allowed to remain in each tail. If the limiting probability
+vectors are ``p_-`` and ``p_+``, the left tail satisfies
+
+``d_{TV}(p(θ),p_-) \leq \text{thresh}\,d_{TV}(p_-,p_+), \qquad
+d_{TV}(p,q) = \tfrac12\sum_k |p_k-q_k|.``
+
+The right tail uses ``p_+``. The bounds can be conservative. In a nominal
+model, tied extreme ranks share the limiting probability. Their combined
+probability approaches one even when no individual category does.
+
+For a binary item with guess ``g`` and slip ``s``, the success probability
+ranges from ``g`` to ``1-s``. The relative tolerance scales with
+``1-g-s``, so a nonconstant guess/slip transformation preserves the inner
+transition bounds. Spline predictors use their outer knots and sampled
+items use their grid endpoints instead of a tail probability criterion.
+
+Only items that vary along a coordinate contribute to its bounds. A
+coordinate with no active items has range `(-Inf, Inf)`. An empty selection
+returns `NaN` for both bounds in each dimension.
+
 ## AbstractItemBank methods
 
 ```@docs
