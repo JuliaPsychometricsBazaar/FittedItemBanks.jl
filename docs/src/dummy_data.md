@@ -40,7 +40,10 @@ polynomial below has degree five by default. To use a B-spline, substitute
 `BSplinePredictor` for `MonotonicPolynomial`.
 
 ```@example dummy
+using FittedItemBanks: Logistic
 curve = dummy_predictor(rng, MonotonicPolynomial, 10)
+poly_bank = CdfItemBank(Logistic(), curve)
+dummy_full(rng, poly_bank; num_testees = 5)
 scores = dummy_predictor(rng, NominalScores, 10)
 nonlinear = ComposedPredictor(curve, projection)
 nominal = NominalItemBank(ComposedPredictor(scores, nonlinear))

@@ -15,8 +15,8 @@ export LinearProjection, ComposedPredictor
 export reparameterize
 export ItemBank2PL, ItemBank3PL, ItemBank4PL
 export NominalItemBank, GRMItemBank, GPCMItemBank
-export MonotonicPolynomial, MonopolyItemBank
-export BSplinePredictor, BSplineItemBank
+export MonotonicPolynomial
+export BSplinePredictor
 
 export Smoother, KernelSmoother, NearestNeighborSmoother
 export PointsItemBank

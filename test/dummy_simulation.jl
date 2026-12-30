@@ -8,8 +8,7 @@ using Test, Random, FittedItemBanks, FittedItemBanks.DummyData
             (ItemBank3PL, (2,), 2, Bool), (ItemBank4PL, (3,), 3, Bool),
             (GRMItemBank, (), 0, Int), (GPCMItemBank, (), 0, Int),
             (NominalItemBank, (), 0, Int), (GRMItemBank, (2,), 2, Int),
-            (GPCMItemBank, (1,), 1, Int), (NominalItemBank, (2,), 2, Int),
-            (MonopolyItemBank, (1,), 0, Bool), (BSplineItemBank, (), 0, Bool))
+            (GPCMItemBank, (1,), 1, Int), (NominalItemBank, (2,), 2, Int))
         @testset "$model $dims" begin
             bank, θ, y = dummy_full(Xoshiro(42), model, args...; num_questions = n, num_testees = m)
             @test length(bank) == n
@@ -29,6 +28,19 @@ using Test, Random, FittedItemBanks, FittedItemBanks.DummyData
             @test size(dummy_responses(LogItemBank(bank), a)) == (n, m)
             @test size(last(dummy_full(bank; num_testees = 0))) == (n, 0)
         end
+    end
+    for kind in (MonotonicPolynomial, BSplinePredictor)
+        bank = CdfItemBank(FittedItemBanks.Logistic(), dummy_predictor(Xoshiro(7), kind, n))
+        existing, θ, y = dummy_full(Xoshiro(13), bank; num_testees = m)
+        @test existing === bank
+        @test size(θ) == (m,)
+        @test size(y) == (n, m)
+        @test eltype(y) === Bool
+        rng = Xoshiro(13)
+        @test dummy_abilities(rng, bank, m) == θ
+        @test dummy_responses(rng, bank, θ) == y
+        @test size(dummy_responses(LogItemBank(bank), θ)) == (n, m)
+        @test size(last(dummy_full(bank; num_testees = 0))) == (n, 0)
     end
     @test size(last(dummy_full(ItemBank2PL; num_questions = 3))) == (3, 30)
 end

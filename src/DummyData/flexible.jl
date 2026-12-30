@@ -24,14 +24,6 @@ function dummy_predictor(rng::AbstractRNG, ::Type{BSplinePredictor}, n)
     BSplinePredictor(bases, params)
 end
 
-function dummy_item_bank(rng::AbstractRNG, ::Type{MonopolyItemBank}, n, k::Integer = 2)
-    CdfItemBank(std_logistic, dummy_predictor(rng, MonotonicPolynomial, n, k))
-end
-
-function dummy_item_bank(rng::AbstractRNG, ::Type{BSplineItemBank}, n)
-    CdfItemBank(std_logistic, dummy_predictor(rng, BSplinePredictor, n))
-end
-
 function convert_dummy_item_bank(
         ::Type{DichotomousPointsItemBank},
         item_bank,

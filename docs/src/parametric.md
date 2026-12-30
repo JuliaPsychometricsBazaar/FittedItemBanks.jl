@@ -80,8 +80,10 @@ while a nonzero intercept cannot be represented.
 ### Nonlinear scores
 
 [`MonotonicPolynomial`](@ref) and [`BSplinePredictor`](@ref) compute scores
-before the CDF is applied. The original [`MonopolyItemBank`](@ref) and
-[`BSplineItemBank`](@ref) constructors use the standard logistic CDF.
+before the CDF is applied. Replace `MonopolyItemBank(as, xis, bs)` with
+`CdfItemBank(Logistic(), MonotonicPolynomial(as, xis, bs))` and
+`BSplineItemBank(bases, params)` with
+`CdfItemBank(Logistic(), BSplinePredictor(bases, params))`.
 
 ```@example predictors
 using FittedItemBanks: BSplineBasis

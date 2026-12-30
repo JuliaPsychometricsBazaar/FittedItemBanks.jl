@@ -12,7 +12,6 @@ import ..GuessAndSlipItemBank, ..CdfItemBank, ..std_logistic
 import ..DifficultyDiscrimination, ..SlopeIntercept, ..LinearProjection, ..ComposedPredictor
 import ..Thresholds, ..NominalScores, ..MonotonicPolynomial, ..BSplinePredictor
 import ..ItemResponse, ..resp_vec, ..responses
-import ..MonopolyItemBank, ..BSplineItemBank
 import ..GRMItemBank, ..GPCMItemBank, ..NominalItemBank
 import ..DichotomousPointsItemBank, ..DichotomousSmoothedItemBank, ..KernelSmoother
 import ..gauss_kern, ..gridify

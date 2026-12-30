@@ -74,11 +74,3 @@ function convert_parameter_type(T::Type, p::BSplinePredictor)
     bases = [BSplineBasis(order(b), T.(breakpoints(b))) for b in p.bases]
     BSplinePredictor(bases, [T.(v) for v in p.params])
 end
-
-"""
-    BSplineItemBank(bases, params)
-
-Logistic [`CdfItemBank`](@ref) with a [`BSplinePredictor`](@ref).
-"""
-const BSplineItemBank = CdfItemBank{<:Logistic, <:BSplinePredictor}
-BSplineItemBank(bases, params) = CdfItemBank(std_logistic, BSplinePredictor(bases, params))

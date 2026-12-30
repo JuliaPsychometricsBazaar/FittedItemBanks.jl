@@ -7,12 +7,11 @@ using FittedItemBanks: subset, subset_view, convert_parameter_type, VectorOfVect
     p = MonotonicPolynomial([-0.5, 0.25], [[1.0, 0.0, 0.5], [2.0]])
     @test p.as == [[1.0, 0.0, 1.5], [2.0]]
     @test_throws DimensionMismatch MonotonicPolynomial([0.0], [[1.0], [1.0]])
-    legacy = MonopolyItemBank(VectorOfVectors(p.as), p.xis, VectorOfVectors(p.bs))
-    @test legacy isa CdfItemBank
-    @test legacy.predictor.xis === p.xis
-    @test legacy.predictor.as == p.as
-    @test legacy.predictor.bs == p.bs
-    @test CdfItemBank(Logistic(), p) isa MonopolyItemBank
+    stored = MonotonicPolynomial(VectorOfVectors(p.as), p.xis, VectorOfVectors(p.bs))
+    @test stored.xis === p.xis
+    @test stored.as == p.as
+    @test stored.bs == p.bs
+    @test stored(1, 0.5) == p(1, 0.5)
     for dist in (Logistic(), Normal(0.1, 1.5))
         bank = CdfItemBank(dist, p)
         ir = ItemResponse(bank, 1)
@@ -22,7 +21,7 @@ using FittedItemBanks: subset, subset_view, convert_parameter_type, VectorOfVect
             @test p(1, θ) ≈ z
             @test resp_vec(ir, θ) ≈ [ccdf(dist, z), cdf(dist, z)]
             @test evaluate(θ) ≈ [logccdf(dist, z), logcdf(dist, z)]
-            @test resp(ItemResponse(legacy, 1), θ) ≈ cdf(Logistic(), z)
+            @test resp(ir, θ) ≈ cdf(dist, z)
         end
         lo, hi = item_bank_domain(bank; items = [1], thresh = 0.1)
         @test resp(ir, lo) ≈ 0.1
@@ -37,11 +36,6 @@ end
     reference = Spline(basis, params)
     @test_throws DimensionMismatch BSplinePredictor([basis], [params, params])
     @test_throws DimensionMismatch BSplinePredictor([basis], [params[1:4]])
-    legacy = BSplineItemBank(p.bases, p.params)
-    @test legacy isa CdfItemBank
-    @test legacy.predictor.bases === p.bases
-    @test legacy.predictor.params === p.params
-    @test CdfItemBank(Logistic(), p) isa BSplineItemBank
     for dist in (Logistic(), Normal())
         bank = CdfItemBank(dist, p)
         ir = ItemResponse(bank, 1)
@@ -51,7 +45,7 @@ end
             @test p(1, θ) ≈ z
             @test resp_vec(ir, θ) ≈ [ccdf(dist, z), cdf(dist, z)]
             @test log_resp_vec(ir)(θ) ≈ [logccdf(dist, z), logcdf(dist, z)]
-            @test resp(ItemResponse(legacy, 1), θ) ≈ cdf(Logistic(), z)
+            @test resp(ir, θ) ≈ cdf(dist, z)
         end
     end
     # The boundary pieces continue beyond the knots.

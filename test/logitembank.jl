@@ -56,10 +56,9 @@ using BSplines
         ("scalar GPCM", GPCMItemBank(; thresholds = cuts, discriminations = slopes), scalar_abilities),
         ("one-row MIRT", ItemBank2PL(difficulties, reshape(slopes, 1, :)),
             [[x] for x in scalar_abilities]),
-        ("monopoly", MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,
-            VectorOfVectors([[0.7], [1.3]])), scalar_abilities),
-        ("B-spline", BSplineItemBank([BSplineBasis(4, [-2.0, 2.0]) for _ in 1:2],
-            VectorOfVectors([[-2.0, -0.5, 0.5, 2.0], [-1.0, 0.0, 1.0, 3.0]])),
+        ("polynomial", CdfItemBank(Logistic(), MonotonicPolynomial(difficulties, [[0.7], [1.3]])), scalar_abilities),
+        ("B-spline", CdfItemBank(Logistic(), BSplinePredictor([BSplineBasis(4, [-2.0, 2.0]) for _ in 1:2],
+            VectorOfVectors([[-2.0, -0.5, 0.5, 2.0], [-1.0, 0.0, 1.0, 3.0]]))),
             scalar_abilities),
         ("nested log wrapper", LogItemBank(base), scalar_abilities),
     ))

@@ -1,5 +1,5 @@
 using Random
-using BSplines
+using Distributions: Logistic
 using FittedItemBanks
 using FittedItemBanks: params_per_item, subset, minabilresp, maxabilresp
 using FittedItemBanks.DummyData
@@ -98,25 +98,14 @@ end
     end
 end
 
-@testset "MonopolyItemBank" begin
-    item_bank = dummy_item_bank(
-        Random.Xoshiro(42),
-        MonopolyItemBank,
-        4,
-        3
-    )
-    test_item_bank(item_bank)
-    test_domain(item_bank)
-end
-
-@testset "BSplineItemBank" begin
-    item_bank = dummy_item_bank(
-        Random.Xoshiro(42),
-        BSplineItemBank,
-        4
-    )
-    test_item_bank(item_bank)
-    test_domain(item_bank)
+@testset "Nonlinear CDF banks" begin
+    rng = Xoshiro(42)
+    for predictor in (dummy_predictor(rng, MonotonicPolynomial, 4, 3),
+            dummy_predictor(rng, BSplinePredictor, 4))
+        bank = CdfItemBank(Logistic(), predictor)
+        test_item_bank(bank)
+        test_domain(bank)
+    end
 end
 
 @testset "DichotomousSmoothedItemBank" begin

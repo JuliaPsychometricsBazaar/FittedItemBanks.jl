@@ -22,14 +22,12 @@ using Test, Random, FittedItemBanks, FittedItemBanks.DummyData
     @test length(dummy_predictor(Thresholds, n)) == n
     @test length(dummy_predictor(MonotonicPolynomial, n, 3).bs[1]) == 7
 
-    for (model, kind) in ((BSplineItemBank, BSplinePredictor),
-            (MonopolyItemBank, MonotonicPolynomial))
-        bank = dummy_item_bank(Xoshiro(7), model, n)
+    for kind in (BSplinePredictor, MonotonicPolynomial)
         p = dummy_predictor(Xoshiro(7), kind, n)
+        q = dummy_predictor(Xoshiro(7), kind, n)
         @test p isa kind
-        @test bank isa model
-        @test length(bank) == length(p) == n
-        @test all(i -> p(i, 0.5) == bank.predictor(i, 0.5), 1:n)
+        @test length(p) == n
+        @test all(i -> p(i, 0.5) == q(i, 0.5), 1:n)
     end
 end
 

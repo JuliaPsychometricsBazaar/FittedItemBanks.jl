@@ -66,11 +66,10 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     push!(fixtures, ("one-row MIRT", ItemBank2PL(difficulties, reshape(slopes, 1, :)),
         [[x] for x in scalar_points], true))
     # Deterministic polynomial and spline logits, with more than one item.
-    monopoly = MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,
-        VectorOfVectors([[0.7], [1.3]]))
-    spline = BSplineItemBank([BSplineBasis(4, [-2.0, 2.0]) for _ in 1:2],
-        VectorOfVectors([[-2.0, -0.5, 0.5, 2.0], [-1.0, 0.0, 1.0, 3.0]]))
-    push!(fixtures, ("monopoly", monopoly, scalar_points, true))
+    polynomial = CdfItemBank(Logistic(), MonotonicPolynomial(difficulties, [[0.7], [1.3]]))
+    spline = CdfItemBank(Logistic(), BSplinePredictor([BSplineBasis(4, [-2.0, 2.0]) for _ in 1:2],
+        VectorOfVectors([[-2.0, -0.5, 0.5, 2.0], [-1.0, 0.0, 1.0, 3.0]])))
+    push!(fixtures, ("polynomial", polynomial, scalar_points, true))
     push!(fixtures, ("B-spline", spline, scalar_points, true))
 
     shared = DichotomousPointsItemBank([-2.0, 0.0, 2.0], [0.0 0.1; 0.4 0.6; 1.0 0.9])

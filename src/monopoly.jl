@@ -87,11 +87,3 @@ end
 function convert_parameter_type(T::Type, p::MonotonicPolynomial)
     MonotonicPolynomial([T.(a) for a in p.as], T.(p.xis), [T.(b) for b in p.bs])
 end
-
-"""
-    MonopolyItemBank(as, xis, bs)
-
-Logistic [`CdfItemBank`](@ref) with a [`MonotonicPolynomial`](@ref) predictor.
-"""
-const MonopolyItemBank = CdfItemBank{<:Logistic, <:MonotonicPolynomial}
-MonopolyItemBank(as, xis, bs) = CdfItemBank(std_logistic, MonotonicPolynomial(as, xis, bs))
