@@ -32,7 +32,9 @@ using FittedItemBanks: item_bank_xs, item_domain, item_xs, item_ys, item_log_ys
                 @test parent(item_log_ys(ir, response)) === bank.log_ys
                 @test exp.(expected) ≈ item_ys(ir, response)
             end
-            for θ in (-10.0, -2.0, -1.0, 0.3, 2.0, 10.0)
+            for (θ, j) in ((-10.0, 1), (-2.0, 1), (-1.1, 1), (-1.0, 2),
+                    (0.3, 2), (1.0, 3), (2.0, 3), (10.0, 3))
+                @test resp(ItemResponse(smooth, i), θ) == inner.ys[j, i]
                 @test resp_vec(ir, θ) == resp_vec(ItemResponse(smooth, i), θ)
             end
         end

@@ -5,14 +5,14 @@ using ForwardDiff
     for T in (Float32, Float64, BigFloat), distribution in
             (Logistic(T(0), T(1)), Logistic(T(3), T(1)), Logistic(T(3), T(2)),
              Normal(T(2), T(3)), Gamma(T(2), T(3)))
-        transfer = TransferItemBank(distribution, T[0], T[1])
-        mirt = CdfMirtItemBank(distribution, [0.0], ones(1, 1))
-        for bank in (transfer, SlopeInterceptTransferItemBank(distribution, [0.0], [1.0]),
-                mirt, SlopeInterceptMirtItemBank(mirt))
+        transfer = CdfItemBank(distribution; difficulties = T[0], discriminations = T[1])
+        mirt = CdfItemBank(distribution; difficulties = [0.0], discriminations = ones(1, 1))
+        for bank in (transfer, CdfItemBank(distribution; intercepts = [0.0], slopes = [1.0]),
+                mirt, reparameterize(SlopeIntercept, mirt))
             for (guess, slip) in ((T(0), T(0)), (T(0.2), T(0.1)), (T(1), T(0)), (T(0), T(1)))
-                wrapped = GuessAndSlipItemBank([guess], [slip], bank)
+                wrapped = GuessAndSlipItemBank(bank; guesses = [guess], slips = [slip])
                 for x in T[-1000, -700, -40, -1, 0, 1, 3, 40, 700, 1000, -Inf, Inf]
-                    theta = bank isa Union{TransferItemBank, SlopeInterceptTransferItemBank} ? x : [x]
+                    theta = DomainType(bank) isa OneDimContinuousDomain ? x : [x]
                     ir = ItemResponse(wrapped, 1)
                     pair = resp_vec(ir, theta)
                     reference = [resp(ir, false, theta), resp(ir, true, theta)]
@@ -30,7 +30,7 @@ using ForwardDiff
 end
 
 @testset "logistic small tails and high precision reference" begin
-    bank = TransferItemBank(Logistic(), [0.0], [1.0])
+    bank = CdfItemBank(Logistic(); difficulties = [0.0], discriminations = [1.0])
     ir = ItemResponse(bank, 1)
     for x in (-700.0, -40.0, 0.0, 40.0, 700.0)
         pair = resp_vec(ir, x)
@@ -61,10 +61,10 @@ end
             (Float32, BigFloat, Float32))
         R = promote_type(P, T, A)
         rtol = 16max(eps(P), eps(promote_type(T, A)))
-        inner = TransferItemBank(Logistic(zero(T), one(T)), T[0], T[1])
+        inner = CdfItemBank(Logistic(zero(T), one(T)); difficulties = T[0], discriminations = T[1])
         for (guess, slip) in ((P(0.125), P(0.25)), (zero(P), zero(P)),
                 (one(P), zero(P)), (zero(P), one(P)))
-            ir = ItemResponse(GuessAndSlipItemBank([guess], [slip], inner), 1)
+            ir = ItemResponse(GuessAndSlipItemBank(inner; guesses = [guess], slips = [slip]), 1)
             for θ in A[-1000, -1, 0, 1, 1000]
                 pair = resp_vec(ir, θ)
                 log_pair = log_resp_vec(ir, θ)
@@ -119,7 +119,7 @@ end
     for T in (Float32, Float64), n in (33, 65, 129)
         grid = vcat(collect(range(T(-40), T(40); length=n)),
             T[-Inf, -745, -744, -709, 709, 744, 745, Inf, NaN])
-        ir = ItemResponse(TransferItemBank(Logistic(T(0), T(1)), T[0], T[1]), 1)
+        ir = ItemResponse(CdfItemBank(Logistic(T(0), T(1)); difficulties = T[0], discriminations = T[1]), 1)
         first, second = similar(grid), similar(grid)
         response_pairs_on_grid!(first, second, ir, grid)
         setprecision(256) do
@@ -141,7 +141,7 @@ end
 @testset "logistic normalization with mixed precision" begin
     for T in (Float32, Float64, BigFloat), U in (Float32, Float64, BigFloat),
             location in (0, 3), scale in (1, 2), x in U[-40, -0.0, 0, 1, 40]
-        bank = TransferItemBank(Logistic(T(location), T(scale)), T[0], T[1])
+        bank = CdfItemBank(Logistic(T(location), T(scale)); difficulties = T[0], discriminations = T[1])
         ir = ItemResponse(bank, 1)
         pair = resp_vec(ir, x)
         reference = [resp(ir, false, x), resp(ir, true, x)]
@@ -152,7 +152,7 @@ end
 @testset "unit logistic scales retain derivatives" begin
     for T in (Float32, Float64), scale in T[1, 2], x in T[-2, 0.7, 3]
         probability = s -> resp_vec(ItemResponse(
-            TransferItemBank(Logistic(zero(T), s), T[0], T[1]), 1), x)[2]
+            CdfItemBank(Logistic(zero(T), s); difficulties = T[0], discriminations = T[1]), 1), x)[2]
         expected = -x / scale * pdf(Logistic(zero(T), scale), x)
         @test ForwardDiff.derivative(probability, scale) ≈ expected rtol=32eps(T)
     end

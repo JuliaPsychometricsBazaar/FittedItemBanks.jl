@@ -19,7 +19,7 @@ function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
         end
         println(indent_io, "Domain type: $domtype")
         if dt isa VectorContinuousDomain
-            ndims_desc = "$ndims"
+            ndims_desc = domdims(obj)
             println(indent_io, "Domain dimensions: $ndims_desc")
         end
         rt = ResponseType(obj)
@@ -31,8 +31,9 @@ function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
             restype = "Unknown response type"
         end
         println(indent_io, "Response type: $restype")
-        if rt isa MultinomialResponse
-            nresp = num_response_categories(obj)
+        if rt isa MultinomialResponse && nitems > 0
+            lo, hi = extrema(i -> num_response_categories(ItemResponse(obj, i)), eachindex(obj))
+            nresp = lo == hi ? string(lo) : "$(lo)–$hi"
             println(indent_io, "Number of response categories: $nresp")
         end
     else
@@ -61,32 +62,33 @@ function short_spec_descriptions(ppi, distribution)
     return result
 end
 
-variant_description(::Union{TransferItemBank, CdfMirtItemBank}) = "classical parameterization"
-variant_description(::Union{SlopeInterceptTransferItemBank, SlopeInterceptMirtItemBank}) = "slope-intercept parameterization"
+variant_description(::DifficultyDiscrimination) = "classical parameterization"
+variant_description(::SlopeIntercept) = "slope-intercept parameterization"
 
-function spec_description(item_bank::Union{TransferItemBank, SlopeInterceptTransferItemBank}; level=:long, ppi=2)
+function spec_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
+    scalar = DomainType(bank) isa OneDimContinuousDomain
     if level != :long
-        result = short_spec_descriptions(ppi, item_bank.distribution)
-        return level == :short ? uppercase(result) : result
+        model = short_spec_descriptions(ppi, bank.response_function.distribution)
+        parts = scalar ? (model,) : (model, "mirt", "$(domdims(bank))d")
+        return level == :short ? uppercase(join(parts, " ")) : join(parts, "_")
     end
-    params = uppercasefirst(spelled_out(ppi))
-    variant = variant_description(item_bank)
-    tf_desc = transfer_function_description(item_bank.distribution)
-    return "$params parameter unidimensional item bank, $variant, with $tf_desc"
+    params = uppercasefirst(spelled_out(ppi; lang = :en))
+    domain = scalar ? "unidimensional" : "$(domdims(bank))-dimensional"
+    variant = variant_description(bank.predictor)
+    tf_desc = transfer_function_description(bank.response_function.distribution)
+    return "$params parameter $domain item bank, $variant, with $tf_desc"
 end
 
-function spec_description(item_bank::Union{SlopeInterceptMirtItemBank, CdfMirtItemBank}; ppi=2, level=:long)
-    dim = domdims(item_bank)
-    if level != :long
-        result = [
-            short_spec_descriptions(ppi, item_bank.distribution),
-            "mirt",
-            "$(dim)d"
-        ]
-        return level == :short ? uppercase(join(" ", result)) : join("_", result)
+_category_model(::GradedBank) = ("GRM", "Graded response model")
+_category_model(::PartialCreditBank) = ("GPCM", "Generalized partial credit model")
+_category_model(::NominalScoreBank) = ("Nominal", "Nominal response model")
+
+function spec_description(bank::ProjectedCategoryBank; level = :long)
+    name, description = _category_model(bank)
+    scalar = DomainType(bank) isa OneDimContinuousDomain
+    if level == :long
+        return scalar ? description : "$description with a $(domdims(bank))-dimensional latent trait"
     end
-    params = uppercasefirst(spelled_out(ppi))
-    variant = variant_description(item_bank)
-    tf_desc = transfer_function_description(item_bank.distribution)
-    return "$params parameter $(dim)-dimensional multidimensional item bank, $variant, with $tf_desc"
+    short = scalar ? name : "$name MIRT $(domdims(bank))D"
+    level == :short ? short : lowercase(replace(short, ' ' => '_'))
 end

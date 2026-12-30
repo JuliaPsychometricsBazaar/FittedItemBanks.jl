@@ -7,20 +7,21 @@ module FittedItemBanks
 
 export AbstractItemBank
 export GuessAndSlipItemBank
-export GuessItemBank, SlipItemBank, FixedGuessItemBank, FixedSlipItemBank
-export TransferItemBank, SlopeInterceptTransferItemBank
-export CdfMirtItemBank, SlopeInterceptMirtItemBank
+export ResponseItemBank, BinaryCdf, CumulativeCdf, Softmax
+export Thresholds, CumulativeScores, NominalScores
+export ScoreType, ScalarScore, VectorScore
+export CdfItemBank, DifficultyDiscrimination, SlopeIntercept
+export LinearProjection, ComposedPredictor
+export reparameterize
 export ItemBank2PL, ItemBank3PL, ItemBank4PL
-export ItemBankMirt2PL, ItemBankMirt3PL, ItemBankMirt4PL
-export NominalItemBank, GPCMItemBank
-export MonopolyItemBank
-export BSplineItemBank
+export NominalItemBank, GRMItemBank, GPCMItemBank
+export MonotonicPolynomial
+export BSplinePredictor
 
 export Smoother, KernelSmoother, NearestNeighborSmoother
 export PointsItemBank
 export DichotomousSmoothedItemBank, DichotomousPointsItemBank,
        MultiGridDichotomousPointsItemBank
-export OneDimensionItemBankAdapter
 export LogItemBank
 export DichotomousPointsWithLogsItemBank
 
@@ -35,17 +36,13 @@ export OneDimContinuousDomain, DiscreteIndexableDomain, DiscreteIterableDomain
 
 export ResponseType, BooleanResponse, MultinomialResponse
 
-export SimpleItemBankSpec, StdModel2PL, StdModel3PL, StdModel4PL
-
-export basic_item_bank, replace_basic_item_bank
-
-public guess_slip_indicators, subset, subset_view
+public subset, subset_view
 public item_log_ys
 
-using Distributions
-using Distributions: Logistic, UnivariateDistribution, Normal, MvNormal, Zeros, ScalMat
+using Distributions: Distribution, ContinuousUnivariateDistribution, Logistic, Normal,
+                     cdf, ccdf, logcdf, logccdf, params, quantile
 using Lazy: @forward
-using ArraysOfArrays: VectorOfArrays, VectorOfSimilarVectors
+using ArraysOfArrays: VectorOfVectors
 using FillArrays: Fill, Zeros
 using StaticArrays: SVector
 import PsychometricsBazaarBase: power_summary
@@ -53,12 +50,10 @@ using PsychometricsBazaarBase.IndentWrappers: indent
 using PsychometricsBazaarBase.ConstDistributions: normal_scaled_logistic, std_logistic
 using PsychometricsBazaarBase.Interpolators: interp
 using DocStringExtensions
-using ArraysOfArrays
-using BSplines
-using BSplines: NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
-using LogExpFunctions
+using BSplines: BSplineBasis, knots, intervalindex, order, breakpoints,
+                NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
+using LogExpFunctions: logsumexp, logsubexp, logaddexp
 using LogarithmicNumbers: ULogarithmic
-using ResumableFunctions
 using Polynomials
 using ConstructionBase
 using SpelledOut
@@ -491,16 +486,20 @@ log_resp_vec(ir::ItemResponse) = θ -> log_resp_vec(ir, θ)
 
 function convert_parameter_type end
 
-include("./adapter.jl")
 include("./logitembank.jl")
+include("./predictors.jl")
+include("./response_items.jl")
+include("./composed_predictors.jl")
+include("./thresholds.jl")
 include("./cdf_items.jl")
-include("./cdf_mirt_items.jl")
 include("./monopoly.jl")
 include("./bspline.jl")
 include("./sampled_items.jl")
 include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
+include("./category_domains.jl")
 include("./guess_slip_items.jl")
+include("./reparameterize.jl")
 include("./porcelain.jl")
 include("./description.jl")
 include("./DummyData/DummyData.jl")

@@ -14,8 +14,23 @@ end
     @test all_concrete(FittedItemBanks)
 end
 
+@testset "CDF predictors" begin
+    include("./predictors.jl")
+    include("./nonlinear_predictors.jl")
+    include("./composed_predictors.jl")
+end
+
 @testset "basic" begin
+    include("./dummy_predictors.jl")
     include("./basic.jl")
+end
+
+@testset "dummy simulation" begin
+    include("./dummy_simulation.jl")
+end
+
+@testset "categorical response functions" begin
+    include("./categorical.jl")
 end
 
 @testset "nominal probabilities" begin
