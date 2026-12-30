@@ -24,7 +24,7 @@ end
     for (discriminations, ability) in (([0.7, 1.3], identity), ([0.7 1.3], x -> [x]),
             ([0.7 1.3; -0.2 0.4], x -> [x, -0.3x]))
         for bank in (NominalItemBank(ranks, discriminations, cuts),
-                GPCMItemBank(discriminations, cuts))
+                NominalItemBank([1:length(c) for c in cuts], discriminations, cuts))
             for x in (-1000.0, -40.0, -0.7, 0.0, 0.9, 40.0, 1000.0)
                 θ = ability(x)
                 for item in eachindex(bank)
@@ -82,7 +82,8 @@ end
     @test_throws MethodError resp_vec(ItemResponse(scalar, 1), [1.0, 0.0, 2.0])
     @test scalar.ranks === ranks
     @test scalar.cut_points === cuts
-    for build in ((weights, cuts) -> NominalItemBank(ranks, weights, cuts), GPCMItemBank)
+    for build in ((weights, cuts) -> NominalItemBank(ranks, weights, cuts),
+            (weights, cuts) -> GPCMItemBank(; thresholds = cuts, discriminations = weights))
         bank = build(a, cuts)
         row = build(reshape(a, 1, :), cuts)
         @test DomainType(bank) isa OneDimContinuousDomain
@@ -92,7 +93,8 @@ end
         for i in eachindex(bank)
             ir, row_ir = ItemResponse(bank, i), ItemResponse(row, i)
             @test responses(ir) == responses(row_ir)
-            @test item_params(row, i).discrimination == [a[i]]
+            @test row.predictor.inner isa LinearProjection ? item_params(row, i).discrimination == [a[i]] :
+                  item_params(row, i).inner.weights == [a[i]]
             for θ in (-1000.0, -0.5, 0.0, 0.5, 1000.0)
                 @test resp_vec(ir, θ) ≈ resp_vec(row_ir, [θ])
                 @test log_resp_vec(ir)(θ) ≈ log_resp_vec(row_ir, [θ])

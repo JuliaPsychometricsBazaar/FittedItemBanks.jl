@@ -53,7 +53,6 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
     cuts = [[-0.4, 0.6], [-0.8, 0.1, 0.9]]
     ranks = [[-1.0, 0.5], [0.0, 2.0, -0.7]]
     push!(fixtures, ("nominal", NominalItemBank(ranks, mirt_slopes, cuts), vector_points, true))
-    push!(fixtures, ("GPCM", GPCMItemBank(mirt_slopes, cuts), vector_points, true))
     for (label, weights, points) in (("scalar", slopes, scalar_points),
             ("MIRT", mirt_slopes, vector_points))
         steps = ComposedPredictor(Thresholds(cuts), LinearProjection(weights))
@@ -61,10 +60,9 @@ const BankTests = Base.get_extension(FittedItemBanks, :TestExt)
             grm = ResponseItemBank(CumulativeCdf(dist), steps)
             push!(fixtures, ("$label GRM $dist", grm, points, true))
         end
-        push!(fixtures, ("$label adjacent GPCM", GPCMItemBank(steps), points, true))
+        push!(fixtures, ("$label GPCM", GPCMItemBank(steps), points, true))
     end
     push!(fixtures, ("scalar nominal", NominalItemBank(ranks, slopes, cuts), scalar_points, true))
-    push!(fixtures, ("scalar GPCM", GPCMItemBank(slopes, cuts), scalar_points, true))
     push!(fixtures, ("one-row MIRT", ItemBank2PL(difficulties, reshape(slopes, 1, :)),
         [[x] for x in scalar_points], true))
     # Deterministic polynomial and spline logits, with more than one item.

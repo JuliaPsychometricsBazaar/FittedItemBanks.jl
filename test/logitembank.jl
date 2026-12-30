@@ -48,12 +48,12 @@ using BSplines
     cuts = [[-0.4, 0.6], [-0.8, 0.1, 0.9]]
     ranks = [[-1.0, 0.5], [0.0, 2.0, -0.7]]
     nominal = NominalItemBank(ranks, mirt_slopes, cuts)
-    gpcm = GPCMItemBank(mirt_slopes, cuts)
+    gpcm = GPCMItemBank(; thresholds = cuts, discriminations = mirt_slopes)
     append!(fixtures, (
         ("nominal", nominal, vector_abilities),
         ("GPCM", gpcm, vector_abilities),
         ("scalar nominal", NominalItemBank(ranks, slopes, cuts), scalar_abilities),
-        ("scalar GPCM", GPCMItemBank(slopes, cuts), scalar_abilities),
+        ("scalar GPCM", GPCMItemBank(; thresholds = cuts, discriminations = slopes), scalar_abilities),
         ("one-row MIRT", ItemBank2PL(difficulties, reshape(slopes, 1, :)),
             [[x] for x in scalar_abilities]),
         ("monopoly", MonopolyItemBank(VectorOfVectors([[0.7], [1.3]]), difficulties,

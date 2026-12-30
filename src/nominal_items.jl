@@ -85,55 +85,6 @@ end
 Base.propertynames(::NominalItemBank, private::Bool = false) =
     (:response_function, :predictor, :ranks, :discriminations, :cut_points)
 
-"""
-    GPCMItemBank(steps)
-    GPCMItemBank(; thresholds, discriminations)
-    GPCMItemBank(discriminations, cut_points)
-
-Build the generalized partial credit model from a [`Thresholds`](@ref)
-predictor, optionally composed with a scalar score. This is shorthand for
-`ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))`.
-The keyword form uses the same score-scale thresholds and linear projection
-as [`GRMItemBank`](@ref), allowing the steps to occur in any order.
-
-The two-argument constructor retains the original [`NominalItemBank`](@ref)
-parameterization with one cut point per **category**. Convert such a bank
-with `Thresholds(bank)` to obtain one threshold per **step**.
-
-### References:
-
- * [*A Generalized Partial Credit Model: Application of an EM Algorithm*,
-    Muraki, E., (1992).
-    Applied Psychological Measurement.
-   ](https://doi.org/10.1177/014662169201600206)
- * [*A Generalized Partial Credit Model*,
-    Muraki, E. (1997).
-    In Handbook of Modern Item Response Theory.
-   ](https://doi.org/10.1007/978-1-4757-2691-6_9)
-"""
-GPCMItemBank(steps::StepPredictor) =
-    ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))
-
-GPCMItemBank(; thresholds, discriminations) =
-    GPCMItemBank(_linear_steps(thresholds, discriminations))
-
-function GPCMItemBank(discriminations, cut_points::AbstractVector)
-    NominalItemBank([1:length(cuts) for cuts in cut_points], discriminations, cut_points)
-end
-
-GPCMItemBank(discriminations, cut_points::AbstractMatrix) =
-    GPCMItemBank(discriminations, eachcol(cut_points))
-
-function Thresholds(bank::NominalItemBank)
-    steps = map(bank.ranks, bank.cut_points) do ranks, cuts
-        ranks == 1:length(cuts) ||
-            throw(ArgumentError("GPCM conversion requires consecutive ranks starting at 1"))
-        # Adjacent logit differences are z + (k+1)d[k+1] - k*d[k].
-        [k * cuts[k] - (k + 1) * cuts[k + 1] for k in 1:(length(cuts) - 1)]
-    end
-    Thresholds(steps)
-end
-
 const ScalarNominalBank = Union{ResponseItemBank{Softmax, <:NominalScores},
     NominalItemBank{<:Any, <:Any, <:AbstractVector}}
 

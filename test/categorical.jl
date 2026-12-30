@@ -101,14 +101,17 @@ end
 @testset "legacy cut points and step thresholds" begin
     for a in ([1.0, 0.5], [1.0 0.5; -0.5 0.2]),
             cuts in ([[-0.4, 0.6], [0.0, -0.5, 0.2]], [0.1 0.0; -0.3 -0.5; 0.1 0.2])
-        old = GPCMItemBank(a, cuts)
-        @test old isa NominalItemBank
-        @test old.predictor.outer isa NominalScores
-        @test old.predictor.inner isa LinearProjection
-        @test old.response_function isa Softmax
-        ts = Thresholds(old)
-        @test ts.thresholds[2] ≈ [1.0, -1.6]
-        new = GPCMItemBank(ComposedPredictor(ts, LinearProjection(old.discriminations)))
+        # The old category logits were k * (z + cuts[k]). Their adjacent
+        # differences are z minus the following score-scale thresholds.
+        columns = cuts isa AbstractMatrix ? eachcol(cuts) : cuts
+        ranks = [1:length(c) for c in columns]
+        old = NominalItemBank(ranks, a, columns)
+        thresholds = [-diff(eachindex(c) .* c) for c in columns]
+        @test thresholds[2] ≈ [1.0, -1.6]
+        new = GPCMItemBank(; thresholds, discriminations = a)
+        @test startswith(spec_description_short(new), "GPCM")
+        @test new.predictor.outer isa CumulativeScores
+        @test !applicable(GPCMItemBank, a, cuts)
         for i in eachindex(old), x in (-1000.0, -0.3, 0.0, 1.0, 1000.0)
             θ = a isa AbstractVector ? x : [x, -0.3x]
             ir, converted = ItemResponse(old, i), ItemResponse(new, i)
@@ -117,7 +120,6 @@ end
             @test log_resp_vec(ir, θ) ≈ log_resp_vec(converted, θ)
         end
     end
-    @test_throws ArgumentError Thresholds(NominalItemBank([[1, 3]], [1.0], [[0.0, 1.0]]))
 end
 
 @testset "categorical parameters and views" begin

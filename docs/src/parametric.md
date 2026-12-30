@@ -245,21 +245,22 @@ offsets. A zero discrimination makes probabilities constant.
 
 ### Converting category cut points to steps
 
-`GPCMItemBank(discriminations, cut_points)` retains the nominal model's
-one cut point per category. Its category logits are `k * (z + d[k])`.
-Taking consecutive differences gives step thresholds
-`k * d[k] - (k + 1) * d[k + 1]`. [`Thresholds`](@ref) performs this
-conversion for nominal banks with ranks `1:K`.
+The former `GPCMItemBank(discriminations, cut_points)` accepted one cut
+point per category. To migrate that data, take adjacent differences of
+the category offsets. For logits `k * (z + d[k])` the step thresholds are
+`k * d[k] - (k + 1) * d[k + 1]`. For a matrix, iterate over `eachcol(cuts)`.
 
 ```@example predictors
-legacy = GPCMItemBank([1.5], [[0.0, -0.5, 0.2]])
-converted = GPCMItemBank(ComposedPredictor(Thresholds(legacy),
-    LinearProjection(legacy.discriminations)))
-@assert resp_vec(ItemResponse(legacy, 1), 0.3) ≈ resp_vec(ItemResponse(converted, 1), 0.3)
-Thresholds(legacy).thresholds
+old_cuts = [[0.0, -0.5, 0.2]]
+converted = [-diff(eachindex(d) .* d) for d in old_cuts]
+gpcm = GPCMItemBank(; thresholds = converted, discriminations = [1.5])
+@assert converted[1] ≈ [1.0, -1.6]
+resp_vec(ItemResponse(gpcm, 1), 0.3)
 ```
 
-Both `NominalItemBank` and the two-argument `GPCMItemBank` now interpret a
+### Scalar and vector abilities
+
+The `NominalItemBank` and `GPCMItemBank` constructors interpret a
 vector of discriminations as one coefficient per item for scalar abilities.
 The `OneDimensionItemBankAdapter` wrapper has been removed. If you previously
 wrapped a one-row bank, pass `vec(discriminations)` to its constructor and

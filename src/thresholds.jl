@@ -90,3 +90,30 @@ item_params(p::ComposedPredictor{CumulativeScores}, i) = item_params(p.inner, i)
 subset(p::CumulativeScores, idxs) = p
 subset_view(p::CumulativeScores, idxs) = p
 convert_parameter_type(::Type, p::CumulativeScores) = p
+
+"""
+    GPCMItemBank(steps)
+    GPCMItemBank(; thresholds, discriminations)
+
+Build the generalized partial credit model from a [`Thresholds`](@ref)
+predictor, optionally composed with a scalar score. This is shorthand for
+`ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))`.
+The keyword form uses the same score-scale thresholds and linear projection
+as [`GRMItemBank`](@ref), allowing the steps to occur in any order.
+
+### References:
+
+ * [*A Generalized Partial Credit Model: Application of an EM Algorithm*,
+    Muraki, E., (1992).
+    Applied Psychological Measurement.
+   ](https://doi.org/10.1177/014662169201600206)
+ * [*A Generalized Partial Credit Model*,
+    Muraki, E. (1997).
+    In Handbook of Modern Item Response Theory.
+   ](https://doi.org/10.1007/978-1-4757-2691-6_9)
+"""
+GPCMItemBank(steps::StepPredictor) =
+    ResponseItemBank(Softmax(), ComposedPredictor(CumulativeScores(), steps))
+
+GPCMItemBank(; thresholds, discriminations) =
+    GPCMItemBank(_linear_steps(thresholds, discriminations))
