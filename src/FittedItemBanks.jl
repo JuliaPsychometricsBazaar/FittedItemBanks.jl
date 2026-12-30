@@ -39,10 +39,10 @@ export ResponseType, BooleanResponse, MultinomialResponse
 public subset, subset_view
 public item_log_ys
 
-using Distributions
-using Distributions: Logistic, UnivariateDistribution, Normal, MvNormal, Zeros, ScalMat
+using Distributions: Distribution, ContinuousUnivariateDistribution, Logistic, Normal,
+                     cdf, ccdf, logcdf, logccdf, params, quantile
 using Lazy: @forward
-using ArraysOfArrays: VectorOfArrays, VectorOfSimilarVectors
+using ArraysOfArrays: VectorOfVectors
 using FillArrays: Fill, Zeros
 using StaticArrays: SVector
 import PsychometricsBazaarBase: power_summary
@@ -50,10 +50,9 @@ using PsychometricsBazaarBase.IndentWrappers: indent
 using PsychometricsBazaarBase.ConstDistributions: normal_scaled_logistic, std_logistic
 using PsychometricsBazaarBase.Interpolators: interp
 using DocStringExtensions
-using ArraysOfArrays
-using BSplines
-using BSplines: NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
-using LogExpFunctions
+using BSplines: BSplineBasis, knots, intervalindex, order, breakpoints,
+                NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
+using LogExpFunctions: logsumexp, logsubexp
 using LogarithmicNumbers: ULogarithmic
 using Polynomials
 using ConstructionBase

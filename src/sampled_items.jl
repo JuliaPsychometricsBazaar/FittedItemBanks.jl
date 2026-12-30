@@ -281,18 +281,12 @@ function log_resp_vec(
         logsumexp(logweights .+ log.(ys)) - normalizer)
 end
 
-function nearest_index(xs, ys, θ)
-    neighbor_idx = searchsortedfirst(xs, θ)
-    if (
-        neighbor_idx != 1 &&
-        (
-        (neighbor_idx == length(xs) + 1) ||
-        ((θ - xs[neighbor_idx - 1]) < (xs[neighbor_idx] - θ))
-    )
-    )
-        neighbor_idx = neighbor_idx - 1
-    end
-    return neighbor_idx
+function nearest_index(xs, θ)
+    i = searchsortedfirst(xs, θ)
+    i == firstindex(xs) && return i
+    i > lastindex(xs) && return lastindex(xs)
+    # At a midpoint, choose the higher grid point.
+    θ - xs[i - 1] < xs[i] - θ ? i - 1 : i
 end
 
 function resp(
@@ -302,7 +296,7 @@ function resp(
     inner_ir = inner_item_response(ir)
     xs = item_xs(inner_ir)
     ys = item_ys(inner_ir)
-    ys[nearest_index(xs, ys, θ)]
+    ys[nearest_index(xs, θ)]
 end
 
 function log_resp(
@@ -327,24 +321,6 @@ function log_resp_vec(
     y = resp(ir, θ)
     return SVector(log1p(-y), log(y))
 end
-
-function nearest_indices(xs, ys, thetas)
-    pivot_theta_idx = length(thetas) ÷ 2
-    pivot_theta = thetas[pivot_theta_idx]
-    pivot_xs_idx = nearest_index(xs, ys, pivot_theta)
-    nearest_indices((@view xs[1:pivot_xs_idx]), (@view ys[1:pivot_xs_idx]),
-        (@view thetas[1:(pivot_theta - 1)]))
-end
-
-#=
-TODO: Implement nested binary search for multiple theta points
-function resp(ir::ItemResponse{<:DichotomousSmoothedItemBank{<:PointsItemBank, <:NearestNeighborSmoother}}, thetas::AbstractVector)
-    inner_ir = inner_item_response(ir)
-    xs = item_xs(inner_ir)
-    ys = item_ys(inner_ir)
-    return nearest_index(xs, ys, thetas)
-end
-=#
 
 """
 $(SIGNATURES)

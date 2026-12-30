@@ -81,18 +81,14 @@ end
 const LinearCdfItemBank = CdfItemBank{<:Any, <:LinearPredictor}
 params_per_item(::LinearCdfItemBank) = 2
 
-norm_abil(ir::ItemResponse{<:CdfItemBank}, θ) = ir.item_bank.predictor(ir.index, θ)
+_score(ir::ItemResponse{<:CdfItemBank}, θ) = ir.item_bank.predictor(ir.index, θ)
 
 function resp(ir::ItemResponse{<:CdfItemBank}, θ)
-    cdf(ir.item_bank.response_function.distribution, norm_abil(ir, θ))
+    cdf(ir.item_bank.response_function.distribution, _score(ir, θ))
 end
 
 function cresp(ir::ItemResponse{<:CdfItemBank}, θ)
-    ccdf(ir.item_bank.response_function.distribution, norm_abil(ir, θ))
-end
-
-function density(ir::ItemResponse{<:CdfItemBank}, θ)
-    pdf(ir.item_bank.response_function.distribution, norm_abil(ir, θ))
+    ccdf(ir.item_bank.response_function.distribution, _score(ir, θ))
 end
 
 @inline function resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
@@ -105,7 +101,7 @@ end
 
 function log_resp(ir::ItemResponse{<:CdfItemBank}, outcome::Bool, θ)
     distribution = ir.item_bank.response_function.distribution
-    z = norm_abil(ir, θ)
+    z = _score(ir, θ)
     outcome ? logcdf(distribution, z) : logccdf(distribution, z)
 end
 
@@ -121,8 +117,6 @@ end
 const ScalarLinearCdfItemBank = CdfItemBank{<:Any, <:Union{
     DifficultyDiscrimination{<:Any, <:AbstractVector}, SlopeIntercept{<:Any, <:AbstractVector}}}
 
-unnorm_abil(ir::ItemResponse{<:ScalarLinearCdfItemBank}, z) =
-    _inverse_score(ir.item_bank.predictor, ir.index, z)
 maxabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(0.0, 1.0)
 minabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(1.0, 0.0)
 

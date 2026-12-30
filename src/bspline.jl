@@ -5,11 +5,6 @@ function bsplines_unchecked(basis::BSplineBasis, leftknot, x,
     bsplines_offsetarray(dest, offset, drv)
 end
 
-function bsplines_flat_extrap(basis, x)
-    k = knots(basis)
-    return bsplines(basis, clamp(x, k[1], k[end]))
-end
-
 function bsplines_cubic_extrap(basis, x)
     k = knots(basis)
     leftknot = intervalindex(basis, clamp(x, k[1], k[end]))

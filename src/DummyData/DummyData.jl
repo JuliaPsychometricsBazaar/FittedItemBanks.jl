@@ -3,7 +3,7 @@ module DummyData
 using Distributions: Normal, Categorical
 using Random
 using ArraysOfArrays: VectorOfVectors
-using BSplines
+using BSplines: BSplineBasis
 
 import ..ItemBank2PL, ..ItemBank3PL, ..ItemBank4PL
 import ..AbstractItemBank, ..DomainType, ..OneDimContinuousDomain, ..VectorContinuousDomain, ..domdims
@@ -54,7 +54,7 @@ function dummy_predictor(kind::Type, args...)
     dummy_predictor(Random.default_rng(), kind, args...)
 end
 
-include("./transfer_based.jl")
+include("./linear.jl")
 include("./flexible.jl")
 include("./nominal.jl")
 include("./simulation.jl")

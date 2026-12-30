@@ -1,6 +1,3 @@
-using Setfield
-using Lazy: @forward
-
 # Fixed values and omitted parameters both use constant storage. Only the
 # latter use Zeros, so an explicit zero still counts as a model parameter.
 _asymptote_values(::Nothing, T, n) = Zeros{T}(n)
