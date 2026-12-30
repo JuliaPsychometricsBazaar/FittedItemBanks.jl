@@ -153,6 +153,22 @@ Estimating an ability range also needs model-specific geometry. For example,
 a polynomial can cross a probability threshold more than once. The linear
 predictors' range calculations do not apply automatically to a custom predictor.
 
+For [`expected_item_information`](@ref), a custom predictor can rely on
+automatic differentiation or provide its own derivative. The chain rule
+also applies when this predictor is part of a [`ComposedPredictor`](@ref).
+
+```@example predictors
+function FittedItemBanks.predictor_value_and_derivative(p::CubicPredictor, i, θ)
+    x = θ - p.centers[i]
+    x^3, 3 * x^2
+end
+expected_item_information(ItemResponse(wrapped, 1), 1.0)
+```
+
+```@docs
+FittedItemBanks.predictor_value_and_derivative
+```
+
 ```@autodocs
 Modules = [FittedItemBanks]
 Pages   = ["cdf_items.jl", "predictors.jl", "reparameterize.jl", "monopoly.jl", "bspline.jl", "composed_predictors.jl"]

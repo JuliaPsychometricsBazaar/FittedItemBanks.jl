@@ -149,6 +149,9 @@ end
 end
 
 @inline function _log_transform_irf_logs(log_offset, log_scale, inner_logp)
+    # A zero scale makes the response constant. For an impossible outcome
+    # both log terms are -Inf, even when their AD partials differ.
+    log_scale == -Inf && return log_offset + zero(inner_logp)
     logp = _log_response_sum(log_offset, log_scale + inner_logp)
     return min(logp, zero(logp))
 end

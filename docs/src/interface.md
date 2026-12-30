@@ -58,6 +58,46 @@ log_resp_vec
 responses
 ```
 
+## Item information
+
+Expected information describes how much an item can tell us about ability
+before the response is known. Observed information measures the curvature of
+the negative log likelihood for a particular response.
+
+```@example information
+using FittedItemBanks
+
+ir = ItemResponse(ItemBank4PL([0.0], [1.2], 0.2, 0.1), 1)
+θ = 0.3
+expected = expected_item_information(ir, θ)
+observed = [observed_item_information(ir, y, θ) for y in responses(ir)]
+@assert expected ≈ sum(resp_vec(ir, θ) .* observed)
+(expected, observed)
+```
+
+For vector abilities both functions return a matrix with one row and column
+per ability dimension. The number of response categories can differ from
+the number of dimensions.
+
+```@example information
+bank = GRMItemBank(; thresholds = [-0.5, 0.3], discriminations = [1.3; -0.7;;])
+expected_item_information(ItemResponse(bank, 1), [0.4, -0.2])
+```
+
+For category probabilities ``p_k``, let ``s_k = ∇_θ \log p_k(θ)``. The
+expected information is ``\sum_{k:p_k>0} p_k s_k s_k^\mathsf{T}``.
+This needs only first derivatives. Observed information for category ``k``
+uses ``-∇_θ^2 \log p_k(θ)``. For smooth models with fixed support, its
+probability-weighted average equals the expected information.
+
+These operations require a continuous ability domain. For a sampled bank,
+use a differentiable smoother before computing information.
+
+```@docs
+expected_item_information
+observed_item_information
+```
+
 ## Logarithmic probabilities
 
 ```@docs

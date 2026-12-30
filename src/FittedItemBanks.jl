@@ -28,6 +28,7 @@ export DichotomousPointsWithLogsItemBank
 export domdims, item_bank_domain
 export ItemResponse, resp, resp_vec, log_resp, log_resp_vec, responses, item_params
 export num_response_categories
+export expected_item_information, observed_item_information
 
 export spec_description_slug, spec_description_short, spec_description_long
 
@@ -38,9 +39,12 @@ export ResponseType, BooleanResponse, MultinomialResponse
 
 public subset, subset_view
 public item_log_ys
+public predictor_value_and_derivative
 
+import DifferentiationInterface as DI
+import ForwardDiff # Load the default DI backend.
 using Distributions: Distribution, ContinuousUnivariateDistribution, Logistic, Normal,
-                     cdf, ccdf, logcdf, logccdf, params, quantile
+                     cdf, ccdf, logcdf, logccdf, logpdf, params, quantile
 using Lazy: @forward
 using ArraysOfArrays: VectorOfVectors
 using FillArrays: Fill, Zeros
@@ -51,7 +55,7 @@ using PsychometricsBazaarBase.ConstDistributions: normal_scaled_logistic, std_lo
 using PsychometricsBazaarBase.Interpolators: interp
 using DocStringExtensions
 using BSplines: BSplineBasis, knots, intervalindex, order, breakpoints,
-                NoDerivative, bsplines_destarray, _bsplines!, bsplines_offsetarray
+                NoDerivative, AllDerivatives, bsplines_destarray, _bsplines!, bsplines_offsetarray
 using LogExpFunctions: logsumexp, logsubexp, logaddexp
 using LogarithmicNumbers: ULogarithmic
 using Polynomials
@@ -499,6 +503,7 @@ include("./points_with_logs_itembank.jl")
 include("./nominal_items.jl")
 include("./category_domains.jl")
 include("./guess_slip_items.jl")
+include("./information.jl")
 include("./reparameterize.jl")
 include("./porcelain.jl")
 include("./description.jl")

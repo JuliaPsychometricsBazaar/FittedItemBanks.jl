@@ -64,3 +64,7 @@ end
 @testset "log_response_pairs" begin
     include("./log_response_pairs.jl")
 end
+
+@testset "item information" begin
+    include("./information.jl")
+end
