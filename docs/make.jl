@@ -17,6 +17,7 @@ makedocs(;
     pages=[
         "Home" => "index.md",
         "Generating dummy data" => "dummy_data.md",
+        "Model descriptions" => "descriptions.md",
         "Reference" => ["interface.md", "parametric.md", "non_parametric.md"]
     ],
 )

@@ -30,20 +30,21 @@ export ItemResponse, resp, resp_vec, log_resp, log_resp_vec, responses, item_par
 export num_response_categories
 export expected_item_information, observed_item_information
 
-export spec_description_slug, spec_description_short, spec_description_long
+export model_description
 
 export DomainType, DiscreteDomain, ContinuousDomain, VectorContinuousDomain
 export OneDimContinuousDomain, DiscreteIndexableDomain, DiscreteIterableDomain
 
 export ResponseType, BooleanResponse, MultinomialResponse
 
+public component_description, predictor_description
 public subset, subset_view
 public item_log_ys
 public predictor_value_and_derivative
 
 import DifferentiationInterface as DI
 import ForwardDiff # Load the default DI backend.
-using Distributions: Distribution, ContinuousUnivariateDistribution, Logistic, Normal,
+using Distributions: ContinuousUnivariateDistribution, Logistic, Normal,
                      cdf, ccdf, logcdf, logccdf, logpdf, params, quantile
 using Lazy: @forward
 using ArraysOfArrays: VectorOfVectors
@@ -227,18 +228,6 @@ end
 
 function responses(::MultinomialResponse, ir::ItemResponse)
     1:num_response_categories(ir)
-end
-
-function spec_description_short(val; kwargs...)
-    spec_description(val; level=:short, kwargs...)
-end
-
-function spec_description_long(val; kwargs...)
-    spec_description(val; level=:long, kwargs...)
-end
-
-function spec_description_slug(val; kwargs...)
-    spec_description(val; level=:slug, kwargs...)
 end
 
 """
