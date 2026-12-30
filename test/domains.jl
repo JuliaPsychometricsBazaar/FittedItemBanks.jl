@@ -90,3 +90,37 @@ end
     end
     @test r == [1.0, 0.5]
 end
+
+@testset "domains through wrappers" begin
+    base = ItemBank2PL([0.3], [1.5])
+    wrapped = GuessAndSlipItemBank(LogItemBank(ItemBank4PL([0.3], [1.5], 0.3, 0.2));
+        guesses = 0.1, slips = 0.1)
+    check_relative_tails(wrapped, [0.66, 0.34], [0.26, 0.74])
+    for bank in (LogItemBank(base), wrapped, LogItemBank(wrapped))
+        @test item_bank_domain(bank; thresh = 0.2) == item_bank_domain(base; thresh = 0.2)
+    end
+    for a in ([1.5], [1.5; -1.0;;])
+        constant = LogItemBank(ItemBank4PL([0.3], a, 0.8, 0.2))
+        lo, hi = item_bank_domain(constant)
+        if a isa AbstractVector
+            @test (lo, hi) == (-Inf, Inf)
+        else
+            @test lo == fill(-Inf, 2) && hi == fill(Inf, 2)
+            @test item_domain(ItemResponse(constant, 1); reference_point = zeros(2)) === nothing
+        end
+    end
+    r = [1.0, -0.5]
+    mirt = ItemBank2PL([0.3], [1.5; -1.0;;])
+    nested = LogItemBank(GuessAndSlipItemBank(LogItemBank(mirt); guesses = 0.3, slips = 0.2))
+    @test item_bank_domain(nested; reference_point = r) == item_bank_domain(mirt; reference_point = r)
+    lo, hi = item_domain(ItemResponse(nested, 1); reference_point = r, mass = 0.1)
+    @test Float64(resp(ItemResponse(nested, 1), lo)) ≈ 0.35
+    @test Float64(resp(ItemResponse(nested, 1), hi)) ≈ 0.75
+    for bank in (GRMItemBank(; thresholds = [-0.5, 1.0], discriminations = [1.0]),
+            GPCMItemBank(; thresholds = [-0.5, 1.0], discriminations = [1.0; -1.0;;]))
+        @test item_bank_domain(LogItemBank(bank)) == item_bank_domain(bank)
+    end
+    points = DichotomousPointsItemBank([-3.0, 0.0, 2.0], [0.1; 0.6; 0.9;;])
+    smooth = DichotomousSmoothedItemBank(points, NearestNeighborSmoother())
+    @test item_bank_domain(GuessAndSlipItemBank(LogItemBank(smooth); guesses = 0.1)) == (-3, 2)
+end

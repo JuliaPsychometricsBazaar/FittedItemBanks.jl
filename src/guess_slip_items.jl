@@ -122,8 +122,12 @@ end
     SVector(transform_irf_y(ir, false, r[1]), transform_irf_y(ir, true, r[2]))
 end
 
-function item_domain(domain::ContinuousDomain, ir::ItemResponse{<:GuessAndSlipItemBank}; kwargs...)
-    item_domain(domain, inner_item_response(ir); kwargs...)
+function _transition_domain(ir::ItemResponse{<:GuessAndSlipItemBank}, mass)
+    bank, i = ir.item_bank, ir.index
+    # Both the distance from a limiting distribution and the full change
+    # scale by 1 - guess - slip. At zero scale there is no transition.
+    iszero(irf_size(bank.guesses[i], bank.slips[i])) && return nothing
+    _transition_domain(inner_item_response(ir), mass)
 end
 
 function maxabilresp(ir::ItemResponse{<:GuessAndSlipItemBank})

@@ -54,7 +54,7 @@ end
 _domain_interval(::Nothing) = IntervalUnion((Interval(-Inf, Inf),))
 _domain_interval(bounds) = IntervalUnion((Interval(minmax(bounds...)...),))
 
-function item_domain(::OneDimContinuousDomain, ir::ItemResponse{<:ResponseItemBank};
+function item_domain(::Union{OneDimContinuousDomain, DiscreteIndexableDomain}, ir::ItemResponse;
         mass = default_mass)
     _domain_interval(_transition_domain(ir, mass))
 end
@@ -76,7 +76,7 @@ function _axis_bounds(domain::ProjectedDomain, r, z, d)
     minmax(r[d] + (domain.left - z) / a, r[d] + (domain.right - z) / a)
 end
 
-function item_domain(::VectorContinuousDomain, ir::ItemResponse{<:ResponseItemBank};
+function item_domain(::VectorContinuousDomain, ir::ItemResponse;
         reference_point = nothing, mass = default_mass)
     r = _domain_reference(ir.item_bank, reference_point)
     domain = _transition_domain(ir, mass)
