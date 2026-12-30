@@ -36,6 +36,7 @@ export OneDimContinuousDomain, DiscreteIndexableDomain, DiscreteIterableDomain
 
 export ResponseType, BooleanResponse, MultinomialResponse
 
+public component_description, predictor_description
 public subset, subset_view
 public item_log_ys
 

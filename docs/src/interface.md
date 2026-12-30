@@ -45,6 +45,8 @@ subset
 subset_view
 item_bank_domain
 model_description
+component_description
+predictor_description
 Base.eachindex(::AbstractItemBank)
 item_params(::AbstractItemBank, ::Any)
 ```

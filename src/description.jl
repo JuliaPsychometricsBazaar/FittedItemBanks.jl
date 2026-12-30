@@ -5,7 +5,7 @@ Describe an item bank. Choose `:long` for a human-readable description,
 `:short` for a compact label or `:slug` for a lowercase model identifier.
 """
 function model_description(bank::AbstractItemBank; format = :long)
-    format in (:long, :short, :slug) ||
+    format isa Symbol && format in (:long, :short, :slug) ||
         throw(ArgumentError("expected format to be :long, :short or :slug"))
     label = _model_label(bank)
     if applicable(DomainType, bank) && DomainType(bank) isa VectorContinuousDomain
@@ -26,8 +26,7 @@ function _link_label(dist)
     dist == std_logistic && return _label("Logistic", "standard logistic")
     dist == normal_scaled_logistic && return _label("Normal-scaled logistic", "normal-scaled logistic")
     dist == Normal() && return _label("Probit", "standard normal")
-    name = string(nameof(typeof(dist)))
-    _label(name, name)
+    component_description(dist)
 end
 
 _parameterisation(::DifficultyDiscrimination) = "difficulty-discrimination"
@@ -68,15 +67,83 @@ function _model_label(bank::GuessAndSlipItemBank{<:LinearCdfItemBank})
     _model_label(bank.inner_bank, !omitted.guesses, !omitted.slips)
 end
 
+"""
+    component_description(x)
+
+Return a named tuple of strings with fields `short`, `long` and `slug`.
+Specialize this function for a custom bank, distribution, response function
+or smoother. The default uses the unparameterized type name.
+"""
+function component_description(x)
+    name = string(nameof(typeof(x)))
+    _label(name, name)
+end
+
+"""
+    predictor_description(p)
+
+Describe a predictor using the same fields as [`component_description`](@ref).
+Overload this for a custom score transformation to label it wherever it occurs
+in a composed predictor.
+"""
+predictor_description(p) = component_description(p)
+predictor_description(::LinearProjection) = _label("Linear", "linear projection")
+predictor_description(::MonotonicPolynomial) = _label("Monopoly", "monotonic polynomial")
+predictor_description(::BSplinePredictor) = _label("B-spline", "B-spline")
+predictor_description(::Thresholds) = _label("Thresholds", "thresholds")
+predictor_description(::CumulativeScores) = _label("Cumulative scores", "cumulative scores")
+predictor_description(::NominalScores) = _label("Nominal scores", "nominal scores")
+predictor_description(p::LinearPredictor) = _label("Linear", "linear score ($(_parameterisation(p)))")
+
+function predictor_description(p::ComposedPredictor)
+    outer, inner = predictor_description(p.outer), predictor_description(p.inner)
+    long = "$(outer.long) applied to $(inner.long)"
+    # A final projection onto a scalar is implicit in a compact model name.
+    p.inner isa LinearProjection && return _label(outer.short, long, outer.slug)
+    _label("$(outer.short) ∘ $(inner.short)", long, "$(outer.slug)_of_$(inner.slug)")
+end
+
+function component_description(r::BinaryCdf)
+    link = _link_label(r.distribution)
+    _label(link.short, "$(link.long) CDF", link.slug)
+end
+function component_description(r::CumulativeCdf)
+    link = _link_label(r.distribution)
+    _label("Cumulative $(link.short)", "cumulative $(link.long) CDF", "cumulative_$(link.slug)")
+end
+component_description(::Softmax) = _label("Softmax", "softmax")
+
+_model_label(bank::AbstractItemBank) = component_description(bank)
+
+function _model_label(bank::ResponseItemBank)
+    response = component_description(bank.response_function)
+    score = predictor_description(bank.predictor)
+    _label("$(score.short) $(response.short)", "$(uppercasefirst(response.long)) applied to $(score.long)",
+        "$(score.slug)_$(response.slug)")
+end
+
+# The category transformation itself is already named by the model.
+# Retain any score transformation that precedes it.
+_category_label(model, ::Union{Thresholds, NominalScores}) = model
+function _category_label(model, p::ComposedPredictor)
+    score = predictor_description(p.inner)
+    long = "$(model.long) using $(score.long)"
+    p.inner isa LinearProjection && return _label(model.short, long, model.slug)
+    _label("$(score.short) $(model.short)", long, "$(score.slug)_$(model.slug)")
+end
+
 function _model_label(bank::GradedBank)
     dist = bank.response_function.distribution
     link = _link_label(dist)
-    short = dist == std_logistic ? "GRM" : "$(link.short) GRM"
-    _label(short, "Graded response model with $(link.long) CDF")
+    model = dist == std_logistic ? _label("GRM", "Graded response model with standard logistic CDF") :
+        _label("$(link.short) GRM", "Graded response model with $(link.long) CDF", "$(link.slug)_grm")
+    _category_label(model, bank.predictor)
 end
 
-_model_label(::PartialCreditBank) = _label("GPCM", "Generalized partial credit model")
-_model_label(::NominalScoreBank) = _label("Nominal", "Nominal response model")
+_model_label(bank::PartialCreditBank) =
+    _category_label(_label("GPCM", "Generalized partial credit model"), bank.predictor.inner)
+_model_label(bank::NominalScoreBank) =
+    _category_label(_label("Nominal", "Nominal response model"), bank.predictor)
 
 function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
     if applicable(_model_label, obj)
