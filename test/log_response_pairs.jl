@@ -46,8 +46,8 @@ end
         evaluate = log_resp_vec(ir)
         for x in (-700., -40., -1., 0., 1., 40., 700.), k in 1:2
             p = resp_vec(ir, x)[k]
-            # The existing clamp at log(p)=0 has zero derivative once a
-            # probability rounds to one; compare away from that clamp.
+            # Compare away from the clamp at log(p)=0, where the derivative
+            # vanishes once a probability rounds to one.
             (p == 0 || evaluate(x)[k] == 0) && continue
             reference = ForwardDiff.derivative(t -> resp_vec(ir, t)[k], x) / p
             @test ForwardDiff.derivative(t -> evaluate(t)[k], x) ≈ reference rtol=1e-12 atol=1e-300
@@ -94,7 +94,7 @@ end
         ForwardDiff.derivative(x -> log_resp_vec(ir,x)[1], 0.)
     bank.guesses[1] = 0.3
     @test log_resp_vec(ir)(0.) ≈ log_resp_vec(ir,0.)
-    # Uncustomized banks retain the ordinary log-response dispatch.
+    # Banks without a custom evaluator use ordinary log-response dispatch.
     fallback = ItemResponse(CdfItemBank(Logistic(); intercepts = [0.], slopes = [1.]),1)
     @test log_resp_vec(fallback)(0.) == log_resp_vec(fallback,0.)
 end

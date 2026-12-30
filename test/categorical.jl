@@ -98,26 +98,26 @@ end
     end
 end
 
-@testset "legacy cut points and step thresholds" begin
+@testset "nominal scores with consecutive ranks match GPCM steps" begin
     for a in ([1.0, 0.5], [1.0 0.5; -0.5 0.2]),
             cuts in ([[-0.4, 0.6], [0.0, -0.5, 0.2]], [0.1 0.0; -0.3 -0.5; 0.1 0.2])
-        # The old category logits were k * (z + cuts[k]). Their adjacent
-        # differences are z minus the following score-scale thresholds.
+        # With ranks 1:K, adjacent differences of the logits k * (z + cuts[k])
+        # give the GPCM step scores z - thresholds[k].
         columns = cuts isa AbstractMatrix ? eachcol(cuts) : cuts
         ranks = [1:length(c) for c in columns]
-        old = NominalItemBank(; ranks, discriminations = a, cut_points = columns)
+        nominal = NominalItemBank(; ranks, discriminations = a, cut_points = columns)
         thresholds = [-diff(eachindex(c) .* c) for c in columns]
         @test thresholds[2] ≈ [1.0, -1.6]
-        new = GPCMItemBank(; thresholds, discriminations = a)
-        @test startswith(spec_description_short(new), "GPCM")
-        @test new.predictor.outer isa CumulativeScores
+        gpcm = GPCMItemBank(; thresholds, discriminations = a)
+        @test startswith(spec_description_short(gpcm), "GPCM")
+        @test gpcm.predictor.outer isa CumulativeScores
         @test !applicable(GPCMItemBank, a, cuts)
-        for i in eachindex(old), x in (-1000.0, -0.3, 0.0, 1.0, 1000.0)
+        for i in eachindex(nominal), x in (-1000.0, -0.3, 0.0, 1.0, 1000.0)
             θ = a isa AbstractVector ? x : [x, -0.3x]
-            ir, converted = ItemResponse(old, i), ItemResponse(new, i)
-            @test responses(ir) == responses(converted)
-            @test resp_vec(ir, θ) ≈ resp_vec(converted, θ)
-            @test log_resp_vec(ir, θ) ≈ log_resp_vec(converted, θ)
+            ranked, credit = ItemResponse(nominal, i), ItemResponse(gpcm, i)
+            @test responses(ranked) == responses(credit)
+            @test resp_vec(ranked, θ) ≈ resp_vec(credit, θ)
+            @test log_resp_vec(ranked, θ) ≈ log_resp_vec(credit, θ)
         end
     end
 end

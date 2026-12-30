@@ -8,9 +8,9 @@ is shorthand for `ResponseItemBank(BinaryCdf(dist), p)`.
 ## High-level item banks
 
 Use `ItemBank2PL`, `ItemBank3PL` and `ItemBank4PL` for both scalar and vector
-abilities. Replace the former `ItemBankMirt2PL`, `ItemBankMirt3PL` and
-`ItemBankMirt4PL` calls with the same arguments passed to these constructors.
-A discrimination matrix selects MIRT, even if it has just one row.
+abilities. Pass a vector of discriminations for scalar abilities or a matrix
+for multidimensional IRT (MIRT). Each column of the matrix corresponds to
+one item and each row to one ability dimension.
 
 ```@autodocs
 Modules = [FittedItemBanks]
@@ -35,18 +35,18 @@ probit_bank = CdfItemBank(Normal(), p)
     probit = resp(ItemResponse(probit_bank, 1), θ))
 ```
 
-For linear predictors, supply exactly one of the two keyword pairs below.
+To build a linear predictor from parameter arrays, supply one keyword pair.
 A vector of coefficients selects scalar abilities. A matrix selects vector
 abilities, with one column per item, even if the matrix has only one row.
 
-| Previous constructor | Replacement |
+| Predictor | Constructor |
 |---|---|
-| `TransferItemBank(dist, b, a)` or `CdfMirtItemBank(dist, b, a)` | `CdfItemBank(dist; difficulties=b, discriminations=a)` |
-| `SlopeInterceptTransferItemBank(dist, d, a)` or `SlopeInterceptMirtItemBank(dist, d, a)` | `CdfItemBank(dist; intercepts=d, slopes=a)` |
+| [`DifficultyDiscrimination`](@ref) | `CdfItemBank(dist; difficulties=b, discriminations=a)` |
+| [`SlopeIntercept`](@ref) | `CdfItemBank(dist; intercepts=d, slopes=a)` |
 
-These four previous names have been removed. Read parameter arrays from
-`bank.predictor`, for example `bank.predictor.difficulties`. The distribution
-is available as `bank.response_function.distribution`.
+In the example above, `logit_bank.predictor.difficulties` gives the item
+difficulties and `logit_bank.response_function.distribution` gives the
+logistic distribution.
 
 ### Changing parameterisation
 
@@ -80,10 +80,8 @@ while a nonzero intercept cannot be represented.
 ### Nonlinear scores
 
 [`MonotonicPolynomial`](@ref) and [`BSplinePredictor`](@ref) compute scores
-before the CDF is applied. Replace `MonopolyItemBank(as, xis, bs)` with
-`CdfItemBank(Logistic(), MonotonicPolynomial(as, xis, bs))` and
-`BSplineItemBank(bases, params)` with
-`CdfItemBank(Logistic(), BSplinePredictor(bases, params))`.
+before the CDF is applied. Pass either predictor to `CdfItemBank` with the
+distribution of your choice. This example uses a standard normal CDF for both.
 
 ```@example predictors
 using FittedItemBanks: BSplineBasis
@@ -205,7 +203,7 @@ Both banks label responses `1:K`. They interpret the step scores differently.
   the resulting category logits. Steps can occur in any order.
 
 Either model can use the nonlinear multidimensional predictor from above.
-The same threshold values now refer to the polynomial's output scale.
+In this composition, the thresholds are on the polynomial's output scale.
 
 ```@example predictors
 nonlinear_steps = ComposedPredictor(thresholds, scores)
@@ -219,8 +217,8 @@ partial_credit = GPCMItemBank(nonlinear_steps)
 [`NominalScores`](@ref) takes a scalar score `z` and returns one logit
 `rank[k] * (z + cut_point[k])` per category. [`NominalItemBank`](@ref)
 applies softmax to those logits. Use `NominalItemBank(scores)` for a bare
-or composed nominal predictor. The keyword form creates a linear projection
-and replaces the former positional `NominalItemBank(ranks, a, cuts)` constructor.
+or composed nominal predictor. The keyword form uses `discriminations` to
+build a linear projection before applying the nominal scores.
 
 ```@example predictors
 ranks = [[2, -1, 0], [1, 3]]
@@ -251,33 +249,32 @@ ranks. A negative discrimination reverses the endpoints. Categories tied
 at an extreme rank share the limiting probability according to their logit
 offsets. A zero discrimination makes probabilities constant.
 
-### Converting category cut points to steps
+### Relating nominal scores to partial credit
 
-The former `GPCMItemBank(discriminations, cut_points)` accepted one cut
-point per category. To migrate that data, take adjacent differences of
-the category offsets. For logits `k * (z + d[k])` the step thresholds are
-`k * d[k] - (k + 1) * d[k + 1]`. For a matrix, iterate over `eachcol(cuts)`.
+When the nominal ranks are `1:K`, category `k` has logit `k * (z + d[k])`,
+where `d[k]` is its cut point. Subtracting each logit from the next gives
+a GPCM step score `z - t[k]` with threshold `t[k] = k * d[k] - (k + 1) * d[k + 1]`.
+The two models give the same response probabilities.
 
 ```@example predictors
-old_cuts = [[0.0, -0.5, 0.2]]
-converted = [-diff(eachindex(d) .* d) for d in old_cuts]
-gpcm = GPCMItemBank(; thresholds = converted, discriminations = [1.5])
-@assert converted[1] ≈ [1.0, -1.6]
-resp_vec(ItemResponse(gpcm, 1), 0.3)
+d = [0.0, -0.5, 0.2]
+ranked = NominalItemBank(; ranks = [1:3], cut_points = [d], discriminations = [1.5])
+t = -diff((1:3) .* d)
+credit = GPCMItemBank(; thresholds = [t], discriminations = [1.5])
+@assert resp_vec(ItemResponse(ranked, 1), 0.3) ≈ resp_vec(ItemResponse(credit, 1), 0.3)
+t
 ```
 
 ### Scalar and vector abilities
 
-The `NominalItemBank` and `GPCMItemBank` constructors interpret a
-vector of discriminations as one coefficient per item for scalar abilities.
-The `OneDimensionItemBankAdapter` wrapper has been removed. If you previously
-wrapped a one-row bank, pass `vec(discriminations)` to its constructor and
-call it with a scalar. To keep passing abilities like `[0.5]`, use a one-row
-matrix instead.
+For `GRMItemBank`, `GPCMItemBank` and `NominalItemBank`, a vector of
+discriminations selects scalar abilities such as `0.5`. A matrix selects
+vector abilities with one component per row. A one-row matrix therefore
+takes a one-element vector such as `[0.5]`.
 
 ```@example predictors
 row = reshape(a, 1, :)
-scalar_bank = NominalItemBank(; ranks, discriminations = vec(row), cut_points = cuts)
+scalar_bank = NominalItemBank(; ranks, discriminations = a, cut_points = cuts)
 vector_bank = NominalItemBank(; ranks, discriminations = row, cut_points = cuts)
 @assert resp_vec(ItemResponse(scalar_bank, 1), 0.5) ≈
         resp_vec(ItemResponse(vector_bank, 1), [0.5])
@@ -309,19 +306,11 @@ The same scalar and vector conventions apply to the guess and slip arguments
 of the 3PL and 4PL constructors, including MIRT. A single wrapper applies both
 asymptotes so the lower limit is `guess` and the upper limit is `1 - slip`.
 
-| Previous helper | Replacement |
-|---|---|
-| `GuessItemBank(g, bank)` or `FixedGuessItemBank(g, bank)` | `GuessAndSlipItemBank(bank; guesses=g)` |
-| `SlipItemBank(s, bank)` or `FixedSlipItemBank(s, bank)` | `GuessAndSlipItemBank(bank; slips=s)` |
-| `GuessSlipItemBank(g, s, bank)` or `FixedGuessSlipItemBank(g, s, bank)` | `GuessAndSlipItemBank(bank; guesses=g, slips=s)` |
-
-Replace `GuessAndSlipItemBank(g, s, bank)` with
-`GuessAndSlipItemBank(bank; guesses=g, slips=s)`. To check which parameters
-were supplied, use `haskey(item_params(bank, i), :guess)` or `:slip`.
+To check which parameters were supplied, use `haskey(item_params(bank, i), :guess)`
+or `haskey(item_params(bank, i), :slip)`.
 
 Both `GuessAndSlipItemBank` and `LogItemBank` expose the wrapped bank as
-`inner_bank`. The `basic_item_bank` and `replace_basic_item_bank` helpers
-have been removed. Use `reparameterize` to change the linear parameterisation
+`inner_bank`. Use [`reparameterize`](@ref) to change the linear parameterisation
 through a stack of wrappers.
 
 ```@autodocs

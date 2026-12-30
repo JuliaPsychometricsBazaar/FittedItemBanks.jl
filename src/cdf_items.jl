@@ -120,8 +120,7 @@ const ScalarLinearCdfItemBank = CdfItemBank{<:Any, <:Union{
 maxabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(0.0, 1.0)
 minabilresp(::ItemResponse{<:ScalarLinearCdfItemBank}) = SVector(1.0, 0.0)
 
-# Preserve the direct MIRT item_domain method, which projects the reference
-# point onto the two bounding hyperplanes instead of taking axial slices.
+# For MIRT with a reference point, project it onto each bounding hyperplane.
 function item_domain(ir::ItemResponse{<:CdfItemBank};
         reference_point = nothing, mass = default_mass)
     domain = DomainType(ir.item_bank)

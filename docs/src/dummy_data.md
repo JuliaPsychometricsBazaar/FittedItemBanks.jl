@@ -1,8 +1,8 @@
 # Generating dummy data
 
-Use the bank constructor directly in place of the former `SimpleItemBankSpec`.
-Pass an explicit random number generator for reproducible examples, or omit
-it to use Julia's default generator.
+Pass a bank constructor and an item count to `dummy_item_bank` to generate
+random item parameters. For reproducible draws, pass a seeded random number
+generator as the first argument. Otherwise, Julia uses its default generator.
 
 ```@example dummy
 using FittedItemBanks, FittedItemBanks.DummyData

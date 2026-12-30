@@ -105,7 +105,7 @@ end
             @test item_params(copied, 1) != item_params(bank, 2)
         end
     end
-    # A one-row matrix still accepts a vector-valued ability.
+    # A one-row matrix takes a one-element ability vector.
     mirt = CdfItemBank(Logistic(), DifficultyDiscrimination([0.5], ones(1, 1)))
     @test domdims(mirt) == 1
     @test resp(ItemResponse(mirt, 1), [0.5]) == 0.5

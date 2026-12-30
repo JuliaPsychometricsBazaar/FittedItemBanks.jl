@@ -5,7 +5,7 @@ struct ScalarScore <: ScoreType end
 """A vector of scores per item and ability."""
 struct VectorScore <: ScoreType end
 
-# Existing user-defined predictors return scalar scores by default.
+# Predictors with vector output specialize ScoreType to return VectorScore().
 ScoreType(p) = ScalarScore()
 
 """Map a predictor's scores to probabilities of the observed responses."""
