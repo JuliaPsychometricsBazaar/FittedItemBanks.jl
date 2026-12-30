@@ -212,8 +212,3 @@ function params_per_item(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank})
     omitted = _omitted_asymptotes(item_bank)
     params_per_item(item_bank.inner_bank) + !omitted.guesses + !omitted.slips
 end
-
-function _model_description(item_bank::GuessAndSlipItemBank{<: LinearCdfItemBank}; level=:long)
-    ppi = params_per_item(item_bank)
-    return _model_description(item_bank.inner_bank; ppi, level)
-end

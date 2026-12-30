@@ -20,6 +20,10 @@ end
     include("./composed_predictors.jl")
 end
 
+@testset "model descriptions" begin
+    include("./descriptions.jl")
+end
+
 @testset "basic" begin
     include("./dummy_predictors.jl")
     include("./basic.jl")

@@ -120,7 +120,7 @@ end
     @test model_description(alternate; format = :slug) == "2pl_mirt_2d"
     withenv("LANG" => "C.UTF-8") do
         description = model_description(alternate; format = :long)
-        @test startswith(description, "Two parameter")
+        @test startswith(description, "Two-parameter")
         @test occursin("slope-intercept", description)
     end
     @test model_description(GuessAndSlipItemBank(alternate; guesses = [0.2]); format = :short) == "3PL MIRT 2D"

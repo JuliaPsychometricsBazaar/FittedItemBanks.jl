@@ -7,11 +7,79 @@ Describe an item bank. Choose `:long` for a human-readable description,
 function model_description(bank::AbstractItemBank; format = :long)
     format in (:long, :short, :slug) ||
         throw(ArgumentError("expected format to be :long, :short or :slug"))
-    _model_description(bank; level = format)
+    label = _model_label(bank)
+    if applicable(DomainType, bank) && DomainType(bank) isa VectorContinuousDomain
+        n = domdims(bank)
+        dims = spelled_out(n; lang = :en)
+        label = _label("$(label.short) MIRT $(n)D",
+            "$(label.long) ($dims-dimensional vector ability)", "$(label.slug)_mirt_$(n)d")
+    end
+    getproperty(label, format)
 end
 
+_slug(s) = strip(replace(lowercase(s), r"[^\p{L}\p{N}]+" => "_"), '_')
+_label(short, long, slug = _slug(short)) = (; short, long, slug = String(slug))
+
+# Use the actual link, including the distinction between a normal ogive and
+# the logistic approximation to it. Never infer a model from fitted slopes.
+function _link_label(dist)
+    dist == std_logistic && return _label("Logistic", "standard logistic")
+    dist == normal_scaled_logistic && return _label("Normal-scaled logistic", "normal-scaled logistic")
+    dist == Normal() && return _label("Probit", "standard normal")
+    name = string(nameof(typeof(dist)))
+    _label(name, name)
+end
+
+_parameterisation(::DifficultyDiscrimination) = "difficulty-discrimination"
+_parameterisation(::SlopeIntercept) = "slope-intercept"
+
+function _asymptote_text(guess, slip)
+    guess && slip && return "guessing and slipping"
+    guess && return "guessing"
+    slip && return "slipping"
+    ""
+end
+
+function _with_asymptotes(label, guess, slip)
+    !guess && !slip && return label
+    suffix = _asymptote_text(guess, slip)
+    short = label.short * (guess ? " + guessing" : "") * (slip ? " + slipping" : "")
+    _label(short, "$(label.long) with $suffix",
+        label.slug * (guess ? "_guessing" : "") * (slip ? "_slipping" : ""))
+end
+
+function _model_label(bank::LinearCdfItemBank, guess = false, slip = false)
+    dist = bank.response_function.distribution
+    variant = _parameterisation(bank.predictor)
+    if dist == std_logistic
+        short = guess ? (slip ? "4PL" : "3PL") : (slip ? "3PLu" : "2PL")
+        number = uppercasefirst(spelled_out(2 + guess + slip; lang = :en))
+        suffix = guess || slip ? " with $(_asymptote_text(guess, slip))" : ""
+        return _label(short, "$number-parameter logistic model$suffix, $variant parameterisation")
+    end
+    link = _link_label(dist)
+    short = dist == Normal() ? "2PNO" : dist == normal_scaled_logistic ? "2PLN" : "Linear $(link.short)"
+    label = _label(short, "Two-parameter model with $(link.long) CDF, $variant parameterisation")
+    _with_asymptotes(label, guess, slip)
+end
+
+function _model_label(bank::GuessAndSlipItemBank{<:LinearCdfItemBank})
+    omitted = _omitted_asymptotes(bank)
+    _model_label(bank.inner_bank, !omitted.guesses, !omitted.slips)
+end
+
+function _model_label(bank::GradedBank)
+    dist = bank.response_function.distribution
+    link = _link_label(dist)
+    short = dist == std_logistic ? "GRM" : "$(link.short) GRM"
+    _label(short, "Graded response model with $(link.long) CDF")
+end
+
+_model_label(::PartialCreditBank) = _label("GPCM", "Generalized partial credit model")
+_model_label(::NominalScoreBank) = _label("Nominal", "Nominal response model")
+
 function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
-    if applicable(_model_description, obj)
+    if applicable(_model_label, obj)
         println(io, model_description(obj))
         indent_io = indent(io, 2)
         nitems = length(obj)
@@ -51,55 +119,4 @@ function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
         # Fallback to show(...)
         invoke(show, Tuple{IO, MIME"text/plain", Any}, io, MIME("text/plain"), obj)
     end
-end
-
-function transfer_function_description(distribution::Distribution)
-    if distribution == std_logistic
-        return "standard logistic transfer function"
-    elseif distribution == normal_scaled_logistic
-        return "normal scaled logistic transfer function"
-    else
-        return "transfer function based on " * power_summary(distribution)
-    end
-end
-
-function _short_model_name(ppi, distribution)
-    result = "$(ppi)p"
-    if distribution == std_logistic
-        result *= "l"
-    elseif distribution == normal_scaled_logistic
-        result *= "ln"
-    end
-    return result
-end
-
-variant_description(::DifficultyDiscrimination) = "classical parameterization"
-variant_description(::SlopeIntercept) = "slope-intercept parameterization"
-
-function _model_description(bank::LinearCdfItemBank; level = :long, ppi = 2)
-    scalar = DomainType(bank) isa OneDimContinuousDomain
-    if level != :long
-        model = _short_model_name(ppi, bank.response_function.distribution)
-        parts = scalar ? (model,) : (model, "mirt", "$(domdims(bank))d")
-        return level == :short ? uppercase(join(parts, " ")) : join(parts, "_")
-    end
-    params = uppercasefirst(spelled_out(ppi; lang = :en))
-    domain = scalar ? "unidimensional" : "$(domdims(bank))-dimensional"
-    variant = variant_description(bank.predictor)
-    tf_desc = transfer_function_description(bank.response_function.distribution)
-    return "$params parameter $domain item bank, $variant, with $tf_desc"
-end
-
-_category_model(::GradedBank) = ("GRM", "Graded response model")
-_category_model(::PartialCreditBank) = ("GPCM", "Generalized partial credit model")
-_category_model(::NominalScoreBank) = ("Nominal", "Nominal response model")
-
-function _model_description(bank::ProjectedCategoryBank; level = :long)
-    name, description = _category_model(bank)
-    scalar = DomainType(bank) isa OneDimContinuousDomain
-    if level == :long
-        return scalar ? description : "$description with a $(domdims(bank))-dimensional latent trait"
-    end
-    short = scalar ? name : "$name MIRT $(domdims(bank))D"
-    level == :short ? short : lowercase(replace(short, ' ' => '_'))
 end
