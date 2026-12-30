@@ -292,8 +292,15 @@ function item_bank_domain(
         item_bank::AbstractItemBank;
         zero_symmetric = false,
         items = eachindex(item_bank),
-        thresh = nothing
+        thresh = nothing,
+        reference_point = nothing
 )
+    if reference_point !== nothing
+        DomainType(item_bank) isa VectorContinuousDomain ||
+            throw(ArgumentError("reference_point requires a vector ability"))
+        return item_bank_domain(DomainType(item_bank), item_bank;
+            zero_symmetric, items, thresh, reference_point)
+    end
     return item_bank_domain(
         DomainType(item_bank),
         item_bank;
@@ -365,35 +372,6 @@ function item_bank_domain(
     else
         (lo, hi)
     end
-end
-
-function item_domain(::OneDimContinuousDomain, ir::ItemResponse; mass = default_mass)
-    acc = IntervalUnion(())
-    for resp_cat in responses(ir)
-        acc = union(acc, item_response_category_uncertain(ir, resp_cat; mass = mass))
-    end
-    return complement(acc)
-end
-
-function item_domain(::VectorContinuousDomain, ir::ItemResponse;
-        reference_point=nothing, mass = default_mass)
-    nd = domdims(ir.item_bank)
-    if reference_point === nothing
-        reference_point = zeros(nd)
-    end
-    acc = IntervalUnion[IntervalUnion(()) for _ in 1:nd]
-    for resp_cat in responses(ir)
-        per_dim = item_response_category_uncertain(ir, resp_cat;
-            reference_point = reference_point, mass = mass)
-        for d in 1:nd
-            acc[d] = union(acc[d], per_dim[d])
-        end
-    end
-    return [complement(a) for a in acc]
-end
-
-function item_domain(ir::ItemResponse; kwargs...)
-    item_domain(DomainType(ir.item_bank), ir; kwargs...)
 end
 
 VectorOfVectorsFloat64 = typeof(VectorOfVectors{Float64}())

@@ -122,9 +122,8 @@ end
     SVector(transform_irf_y(ir, false, r[1]), transform_irf_y(ir, true, r[2]))
 end
 
-function item_response_category_uncertain(ir::ItemResponse{<:GuessAndSlipItemBank},
-        resp_cat; kwargs...)
-    item_response_category_uncertain(inner_item_response(ir), resp_cat; kwargs...)
+function item_domain(domain::ContinuousDomain, ir::ItemResponse{<:GuessAndSlipItemBank}; kwargs...)
+    item_domain(domain, inner_item_response(ir); kwargs...)
 end
 
 function maxabilresp(ir::ItemResponse{<:GuessAndSlipItemBank})

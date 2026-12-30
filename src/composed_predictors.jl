@@ -86,13 +86,3 @@ end
 function convert_parameter_type(T::Type, p::ComposedPredictor)
     ComposedPredictor(convert_parameter_type(T, p.outer), convert_parameter_type(T, p.inner))
 end
-
-# Pull a score threshold back through each scalar curve before computing
-# bounds in the ability domain of the innermost predictor.
-function _score_boundary(p::ComposedPredictor, i, outcome, z)
-    _score_boundary(p.inner, i, outcome, _score_boundary(p.outer, i, outcome, z))
-end
-
-function _projection_boundary(p::ComposedPredictor, i, outcome, z)
-    _projection_boundary(p.inner, i, outcome, _score_boundary(p.outer, i, outcome, z))
-end

@@ -52,3 +52,41 @@ end
         check_relative_tails(bank, [0, 0, 1], [1, 0, 0])
     end
 end
+
+@testset "coordinate slices and orthogonal projections" begin
+    r = [1.0, 0.5]
+    a = [1.0; -2.0;;]
+    for projection in (LinearProjection(a), DifficultyDiscrimination([0.3], a),
+            SlopeIntercept([0.2], a))
+        poly = MonotonicPolynomial([0.25], [[1.0, 0.0, 0.5]])
+        for p in (projection, ComposedPredictor(poly, projection),
+                ComposedPredictor(LinearProjection([-1.5]), projection))
+            bank = CdfItemBank(Logistic(), p)
+            ir = ItemResponse(bank, 1)
+            lo, hi = item_domain(ir; reference_point = r, mass = 0.1)
+            @test resp(ir, lo) ≈ 0.1
+            @test resp(ir, hi) ≈ 0.9
+            for point in (lo, hi)
+                @test point[2] - r[2] ≈ -2 * (point[1] - r[1])
+            end
+            left, right = item_bank_domain(bank; reference_point = r, thresh = 0.1)
+            for d in eachindex(r)
+                probs = [resp(ir, [j == d ? x : r[j] for j in eachindex(r)])
+                         for x in (left[d], right[d])]
+                @test sort(probs) ≈ [0.1, 0.9]
+            end
+        end
+    end
+
+    for bank in (GRMItemBank(; thresholds = [-0.5, 0.2], discriminations = a),
+            GPCMItemBank(; thresholds = [0.2, -0.5], discriminations = a),
+            NominalItemBank(; ranks = [[1, 0, 2]], cut_points = [[0.2, 0.1, 0.3]],
+                discriminations = a))
+        ir = ItemResponse(bank, 1)
+        lo, hi = item_bank_domain(bank; reference_point = r, thresh = 0.1)
+        for point in ([lo[1], r[2]], [hi[1], r[2]], [r[1], lo[2]], [r[1], hi[2]])
+            @test maximum(resp_vec(ir, point)) >= 0.9 - 1e-12
+        end
+    end
+    @test r == [1.0, 0.5]
+end

@@ -52,11 +52,6 @@ end
 
 (p::BSplinePredictor)(i, θ) = _prepare_predictor(p, i)(θ)
 
-function _score_boundary(p::BSplinePredictor, i, outcome, z)
-    k = knots(p.bases[i])
-    outcome ? last(k) : first(k)
-end
-
 function subset(p::BSplinePredictor, idxs)
     BSplinePredictor(p.bases[idxs], copy.(p.params[idxs]))
 end

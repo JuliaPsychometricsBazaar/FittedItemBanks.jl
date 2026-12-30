@@ -1,7 +1,6 @@
 const GradedBank = ResponseItemBank{<:CumulativeCdf, <:StepPredictor}
 const PartialCreditBank = ResponseItemBank{Softmax, <:ComposedPredictor{CumulativeScores, <:StepPredictor}}
 const NominalScoreBank = ResponseItemBank{Softmax, <:NominalScorePredictor}
-const ProjectedCategoryBank = Union{GradedBank, PartialCreditBank, NominalScoreBank}
 
 _category_inner(p::Union{Thresholds, NominalScores}) = nothing
 _category_inner(p::ComposedPredictor) = p.inner
@@ -53,15 +52,4 @@ function _score_bounds(::Softmax, p::NominalScorePredictor, i, mass)
     hi = maximum((offsets[k] - right + c) / (hi_rank - ranks[k])
         for k in eachindex(ranks) if ranks[k] != hi_rank)
     _category_inner(p), lo, hi
-end
-
-function item_domain(domain::VectorContinuousDomain, ir::ItemResponse{<:ProjectedCategoryBank};
-        reference_point = nothing, mass = default_mass)
-    bounds = _score_bounds(ir.item_bank.response_function, ir.item_bank.predictor, ir.index, mass)
-    bounds === nothing && return fill(_domain_interval(nothing), domdims(ir.item_bank))
-    p, lo, hi = bounds
-    reference_point === nothing && (reference_point = zeros(domdims(ir.item_bank)))
-    left = _score_interval(domain, p, ir.index, false, lo; reference_point)
-    right = _score_interval(domain, p, ir.index, true, hi; reference_point)
-    [complement(union(l, r)) for (l, r) in zip(left, right)]
 end
