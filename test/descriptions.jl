@@ -67,3 +67,60 @@ end
     @test model_description(ResponseItemBank(Softmax(), Thresholds([1.0, 2.0])); format = :short) ==
           "Thresholds Softmax"
 end
+
+@testset "storage and asymptote wrappers" begin
+    base = ItemBank2PL([0.0], [1.0; 2.0;;])
+    upper = GuessAndSlipItemBank(base; slips = 0.1)
+    for bank in (LogItemBank(upper), GuessAndSlipItemBank(LogItemBank(base); slips = 0.1))
+        for format in (:short, :long, :slug)
+            @test model_description(bank; format) == model_description(upper; format)
+        end
+        summary = sprint(FittedItemBanks.power_summary, bank)
+        @test occursin("Slipping: shared", summary)
+        @test occursin("Probability representation: logarithmic", summary)
+        @test occursin("Domain dimensions: 2", summary)
+    end
+    nonlinear = CdfItemBank(Normal(), MonotonicPolynomial([0.0], [[1.0]]))
+    wrapped = GuessAndSlipItemBank(nonlinear; guesses = [0.2], slips = 0.1)
+    @test model_description(wrapped; format = :short) == "Monopoly Probit + guessing + slipping"
+    @test model_description(wrapped; format = :slug) == "monopoly_probit_guessing_slipping"
+end
+
+@testset "grids and smoothers" begin
+    grid = DichotomousPointsItemBank([0.0, 1.0], [0.3; 0.7;;])
+    cached = DichotomousPointsWithLogsItemBank(grid)
+    @test model_description(grid; format = :short) == "Sampled binary"
+    @test model_description(cached; format = :slug) == "sampled_binary"
+    @test occursin("Cached log probabilities", sprint(FittedItemBanks.power_summary, cached))
+    for (smoother, name) in ((NearestNeighborSmoother(), "Nearest-neighbor"),
+            (KernelSmoother(FittedItemBanks.gauss_kern, [1.0]), "Gaussian kernel"),
+            (KernelSmoother(FittedItemBanks.uni_kern, [1.0]), "Uniform kernel"),
+            (KernelSmoother(FittedItemBanks.quad_kern, [1.0]), "Quadratic kernel"))
+        bank = DichotomousSmoothedItemBank(cached, smoother)
+        @test model_description(bank; format = :short) == "$name binary"
+        @test occursin("Smoother: $name", sprint(FittedItemBanks.power_summary, bank))
+    end
+end
+
+@testset "nested predictor summary" begin
+    projection = LinearProjection([1.0 0.5; 1.0 -0.5])
+    curve = MonotonicPolynomial([0.0, 0.5], [[1.0], [2.0]])
+    steps = ComposedPredictor(Thresholds([[0.0], [1.0, 2.0]]), ComposedPredictor(curve, projection))
+    summary = sprint(FittedItemBanks.power_summary, GPCMItemBank(steps))
+    @test occursin("Number of response categories: 2–3", summary)
+    @test occursin("Response function: Softmax", summary)
+    @test occursin("Predictor:\n    Cumulative scores\n      Thresholds\n        Monotonic polynomial\n          Linear projection", summary)
+end
+
+struct BareBank <: AbstractItemBank end
+struct BarePredictor end
+
+@testset "optional metadata and link precision" begin
+    for (bank, name) in ((BareBank(), "BareBank"), (LogItemBank(BareBank()), "BareBank"),
+            (CdfItemBank(Logistic(), BarePredictor()), "BarePredictor Logistic"))
+        @test model_description(bank; format = :short) == name
+        @test startswith(sprint(FittedItemBanks.power_summary, bank), model_description(bank))
+    end
+    scaled = CdfItemBank(FittedItemBanks.normal_scaled_logistic, SlopeIntercept([0.0], [1.0]))
+    @test model_description(FittedItemBanks.convert_parameter_type(Float32, scaled); format = :short) == "2PLN"
+end

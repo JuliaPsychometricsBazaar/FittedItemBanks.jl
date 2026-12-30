@@ -8,8 +8,10 @@ function model_description(bank::AbstractItemBank; format = :long)
     format isa Symbol && format in (:long, :short, :slug) ||
         throw(ArgumentError("expected format to be :long, :short or :slug"))
     label = _model_label(bank)
-    if applicable(DomainType, bank) && DomainType(bank) isa VectorContinuousDomain
-        n = domdims(bank)
+    source, _ = _metadata_sources(bank)
+    if applicable(DomainType, source) && DomainType(source) isa VectorContinuousDomain &&
+            applicable(domdims, source)
+        n = domdims(source)
         dims = spelled_out(n; lang = :en)
         label = _label("$(label.short) MIRT $(n)D",
             "$(label.long) ($dims-dimensional vector ability)", "$(label.slug)_mirt_$(n)d")
@@ -17,14 +19,28 @@ function model_description(bank::AbstractItemBank; format = :long)
     getproperty(label, format)
 end
 
+# Check optional metadata at the point where it is defined. A forwarding
+# method on a wrapper can exist even when a custom component lacks a trait.
+_metadata_sources(bank) = (bank, bank)
+_metadata_sources(bank::Union{GuessAndSlipItemBank, LogItemBank}) = _metadata_sources(bank.inner_bank)
+_metadata_sources(bank::ResponseItemBank) = (_input_predictor(bank.predictor), bank.response_function)
+_input_predictor(p) = p
+_input_predictor(p::ComposedPredictor) = _input_predictor(p.inner)
+
 _slug(s) = strip(replace(lowercase(s), r"[^\p{L}\p{N}]+" => "_"), '_')
 _label(short, long, slug = _slug(short)) = (; short, long, slug = String(slug))
 
 # Use the actual link, including the distinction between a normal ogive and
 # the logistic approximation to it. Never infer a model from fitted slopes.
+_normal_scaled(::Any) = false
+function _normal_scaled(dist::Logistic)
+    location, scale = params(dist)
+    iszero(location) && scale == oftype(scale, last(params(normal_scaled_logistic)))
+end
+
 function _link_label(dist)
     dist == std_logistic && return _label("Logistic", "standard logistic")
-    dist == normal_scaled_logistic && return _label("Normal-scaled logistic", "normal-scaled logistic")
+    _normal_scaled(dist) && return _label("Normal-scaled logistic", "normal-scaled logistic")
     dist == Normal() && return _label("Probit", "standard normal")
     component_description(dist)
 end
@@ -57,14 +73,15 @@ function _model_label(bank::LinearCdfItemBank, guess = false, slip = false)
         return _label(short, "$number-parameter logistic model$suffix, $variant parameterisation")
     end
     link = _link_label(dist)
-    short = dist == Normal() ? "2PNO" : dist == normal_scaled_logistic ? "2PLN" : "Linear $(link.short)"
-    label = _label(short, "Two-parameter model with $(link.long) CDF, $variant parameterisation")
+    short, slug = if dist == Normal()
+        ("2PNO", "2pno")
+    elseif _normal_scaled(dist)
+        ("2PLN", "2pln")
+    else
+        ("Linear $(link.short)", "linear_$(link.slug)")
+    end
+    label = _label(short, "Two-parameter model with $(link.long) CDF, $variant parameterisation", slug)
     _with_asymptotes(label, guess, slip)
-end
-
-function _model_label(bank::GuessAndSlipItemBank{<:LinearCdfItemBank})
-    omitted = _omitted_asymptotes(bank)
-    _model_label(bank.inner_bank, !omitted.guesses, !omitted.slips)
 end
 
 """
@@ -145,45 +162,109 @@ _model_label(bank::PartialCreditBank) =
 _model_label(bank::NominalScoreBank) =
     _category_label(_label("Nominal", "Nominal response model"), bank.predictor)
 
-function power_summary(io::IO, obj::AbstractItemBank; kwargs...)
-    if applicable(_model_label, obj)
-        println(io, model_description(obj))
-        indent_io = indent(io, 2)
-        nitems = length(obj)
-        println(indent_io, "Number of items: $nitems")
-        dt = DomainType(obj)
-        if dt isa OneDimContinuousDomain
-            domtype = "One-dimensional continuous"
-        elseif dt isa VectorContinuousDomain
-            domtype = "Multi-dimensional continuous"
-        elseif dt isa DiscreteIndexableDomain
-            domtype = "Discrete, indexable"
-        elseif dt isa DiscreteIterableDomain
-            domtype = "Discrete, iterable"
-        else
-            domtype = "Unknown domain type"
+# Logarithmic storage preserves the underlying model name.
+_model_label(bank::LogItemBank) = _model_label(bank.inner_bank)
+_model_label(bank::LogItemBank, guess, slip) = _model_label(bank.inner_bank, guess, slip)
+_model_label(bank::AbstractItemBank, guess, slip) =
+    _with_asymptotes(_model_label(bank), guess, slip)
+
+function _model_label(bank::GuessAndSlipItemBank)
+    omitted = _omitted_asymptotes(bank)
+    _model_label(bank.inner_bank, !omitted.guesses, !omitted.slips)
+end
+
+_model_label(::DichotomousPointsItemBank) =
+    _label("Sampled binary", "Binary response probabilities sampled on a shared grid")
+_model_label(::MultiGridDichotomousPointsItemBank) =
+    _label("Multi-grid sampled binary", "Binary response probabilities sampled on per-item grids")
+_model_label(bank::DichotomousPointsWithLogsItemBank) = _model_label(bank.inner_bank)
+
+component_description(::NearestNeighborSmoother) = _label("Nearest-neighbor", "nearest-neighbor")
+component_description(::typeof(gauss_kern)) = _label("Gaussian", "Gaussian")
+component_description(::typeof(uni_kern)) = _label("Uniform", "uniform")
+component_description(::typeof(quad_kern)) = _label("Quadratic", "quadratic")
+function component_description(s::KernelSmoother)
+    kernel = component_description(s.kernel)
+    _label("$(kernel.short) kernel", "$(kernel.long) kernel", "$(kernel.slug)_kernel")
+end
+
+function _model_label(bank::DichotomousSmoothedItemBank)
+    smoother = component_description(bank.smoother)
+    _label("$(smoother.short) binary", "Binary response model with $(smoother.long) smoothing",
+        "$(smoother.slug)_binary")
+end
+
+_domain_name(::OneDimContinuousDomain) = "Scalar continuous"
+_domain_name(::VectorContinuousDomain) = "Vector continuous"
+_domain_name(::DiscreteIndexableDomain) = "Discrete, indexable"
+_domain_name(::DiscreteIterableDomain) = "Discrete, iterable"
+_domain_name(domain) = string(nameof(typeof(domain)))
+
+_response_name(::BooleanResponse) = "Boolean/dichotomous"
+_response_name(::MultinomialResponse) = "Multinomial"
+_response_name(response) = string(nameof(typeof(response)))
+
+# Return the indentation for the input to this transformation. This also
+# handles compositions whose outer predictor is itself a composition.
+function _print_predictor(io, p)
+    println(io, uppercasefirst(predictor_description(p).long))
+    indent(io, 2)
+end
+function _print_predictor(io, p::ComposedPredictor)
+    _print_predictor(_print_predictor(io, p.outer), p.inner)
+end
+
+_print_components(io, bank) = nothing
+function _print_components(io, bank::ResponseItemBank)
+    println(io, "Response function: ", uppercasefirst(component_description(bank.response_function).long))
+    println(io, "Predictor:")
+    _print_predictor(indent(io, 2), bank.predictor)
+end
+
+function _print_components(io, bank::GuessAndSlipItemBank)
+    omitted = _omitted_asymptotes(bank)
+    omitted.guesses || println(io, "Guessing: ", bank.guesses isa Fill ? "shared" : "per item")
+    omitted.slips || println(io, "Slipping: ", bank.slips isa Fill ? "shared" : "per item")
+    _print_components(io, bank.inner_bank)
+end
+
+function _print_components(io, bank::LogItemBank)
+    println(io, "Probability representation: logarithmic")
+    _print_components(io, bank.inner_bank)
+end
+
+function _print_components(io, bank::DichotomousPointsWithLogsItemBank)
+    println(io, "Cached log probabilities: yes")
+end
+
+function _print_components(io, bank::DichotomousSmoothedItemBank)
+    println(io, "Grid: ", _model_label(bank.inner_bank).long)
+    println(io, "Smoother: ", component_description(bank.smoother).short)
+    _print_components(io, bank.inner_bank)
+end
+
+function power_summary(io::IO, bank::AbstractItemBank; kwargs...)
+    println(io, model_description(bank))
+    details = indent(io, 2)
+    source, response_source = _metadata_sources(bank)
+    n = applicable(length, source) ? length(source) : nothing
+    isnothing(n) || println(details, "Number of items: ", n)
+    if applicable(DomainType, source)
+        domain = DomainType(source)
+        println(details, "Domain type: ", _domain_name(domain))
+        if domain isa VectorContinuousDomain && applicable(domdims, source)
+            println(details, "Domain dimensions: ", domdims(source))
         end
-        println(indent_io, "Domain type: $domtype")
-        if dt isa VectorContinuousDomain
-            ndims_desc = domdims(obj)
-            println(indent_io, "Domain dimensions: $ndims_desc")
-        end
-        rt = ResponseType(obj)
-        if rt isa BooleanResponse
-            restype = "Boolean/dichotomous"
-        elseif rt isa MultinomialResponse
-            restype = "Multinomial"
-        else
-            restype = "Unknown response type"
-        end
-        println(indent_io, "Response type: $restype")
-        if rt isa MultinomialResponse && nitems > 0
-            lo, hi = extrema(i -> num_response_categories(ItemResponse(obj, i)), eachindex(obj))
-            nresp = lo == hi ? string(lo) : "$(lo)–$hi"
-            println(indent_io, "Number of response categories: $nresp")
-        end
-    else
-        # Fallback to show(...)
-        invoke(show, Tuple{IO, MIME"text/plain", Any}, io, MIME("text/plain"), obj)
     end
+    if applicable(ResponseType, response_source)
+        response = ResponseType(response_source)
+        println(details, "Response type: ", _response_name(response))
+        if response isa MultinomialResponse && !isnothing(n) && n > 0 &&
+                applicable(num_response_categories, ItemResponse(bank, 1))
+            lo, hi = extrema(i -> num_response_categories(ItemResponse(bank, i)), eachindex(bank))
+            println(details, "Number of response categories: ", lo == hi ? string(lo) : "$(lo)–$(hi)")
+        end
+    end
+    _print_components(details, bank)
+    nothing
 end
